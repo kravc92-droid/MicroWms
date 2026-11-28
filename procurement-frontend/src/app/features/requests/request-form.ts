@@ -2,23 +2,14 @@ import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Observable } from 'rxjs';
 import { FormsModule } from '@angular/forms';
-import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { InputNumberModule } from 'primeng/inputnumber';
-import { TextareaModule } from 'primeng/textarea';
-import { SelectModule } from 'primeng/select';
-import { DatePickerModule } from 'primeng/datepicker';
-import { CardModule } from 'primeng/card';
 import { RequestsService } from '../requests.service';
 import { RequestDetail, RequestPriority } from '../../core/models/api';
 import { priorityLabels } from '../../shared/labels';
 import { extractError } from '../../shared/error';
-import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
-
-const priorityOptions = Object.entries(priorityLabels).map(([value, label]) => ({ label, value }));
+import { ToastService } from '../../shared/toast';
 
 interface ItemRow {
+  url: string;
   name: string;
   code: string;
   quantity: number | null;
@@ -33,116 +24,164 @@ function formatDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function storeHost(url: string): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url.includes('://') ? url : `https://${url}`);
+    return u.hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+}
+
 @Component({
   selector: 'app-request-form',
-  imports: [
-    FormsModule,
-    ToastModule,
-    ButtonModule,
-    InputTextModule,
-    InputNumberModule,
-    TextareaModule,
-    SelectModule,
-    DatePickerModule,
-    CardModule,
-  ],
+  imports: [FormsModule],
   template: `
-    <p-toast />
-    <h2>{{ isEdit ? 'Редактирование заявки' : 'Новая заявка' }}</h2>
-    <p-card>
-      <div class="grid">
-        <label>Название</label>
-        <input pInputText [(ngModel)]="title" />
-        <label>Приоритет</label>
-        <p-select [options]="priorityOptions" [(ngModel)]="priority" optionLabel="label" optionValue="value" />
-        <label>Нужно к дате</label>
-        <p-datepicker [(ngModel)]="requiredBy" [dateFormat]="'dd.mm.yy'" [showIcon]="true" />
+    <div class="page-head">
+      <div>
+        <h2>{{ isEdit ? 'Редактирование заявки' : 'Новая заявка' }}</h2>
+        @if (isEdit) {
+          <p class="muted">{{ number() || 'Черновик' }} · правка состава позиций</p>
+        }
       </div>
+    </div>
 
+    <div class="card">
+      <h3>Основное</h3>
+      <div class="form-grid">
+        <label class="field">
+          Название
+          <input type="text" [(ngModel)]="title" placeholder="Например: Расходники для сварочного участка" />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            Приоритет
+            <select [(ngModel)]="priority">
+              @for (p of priorityKeys; track p) {
+                <option [value]="p">{{ priorityLabels[p] }}</option>
+              }
+            </select>
+          </label>
+          <label class="field">
+            Нужно к дате
+            <input type="date" [(ngModel)]="requiredBy" />
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
       <h3>Позиции</h3>
-      <table class="items">
-        <thead>
-          <tr>
-            <th>Наименование</th>
-            <th>Код</th>
-            <th>Кол-во</th>
-            <th>Ед.</th>
-            <th>Примечание</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of items(); track $index) {
-            <tr>
-              <td><input pInputText [(ngModel)]="row.name" /></td>
-              <td><input pInputText [(ngModel)]="row.code" /></td>
-              <td><p-inputnumber [(ngModel)]="row.quantity" [min]="0.001" /></td>
-              <td><input pInputText [(ngModel)]="row.unit" /></td>
-              <td><input pInputText [(ngModel)]="row.note" /></td>
-              <td><p-button icon="pi pi-trash" severity="danger" [text]="true" (onClick)="removeItem($index)" /></td>
-            </tr>
+      @for (row of items(); track $index; let i = $index) {
+        <div class="item-block">
+          <div class="item-head">
+            <span class="item-no">{{ i + 1 }}</span>
+            @if (items().length > 1) {
+              <button class="btn ghost small danger-text" (click)="removeItem(i)">Удалить</button>
+            }
+          </div>
+          <label class="field">
+            Ссылка на товар
+            <input type="url" [(ngModel)]="row.url" placeholder="https://www.ozon.ru/product/..." />
+          </label>
+          @if (host(row.url); as h) {
+            <p class="hint ok">Магазин: {{ h }}. Закупщик закажет именно этот товар.</p>
           }
-        </tbody>
-      </table>
-      <p-button label="Добавить позицию" icon="pi pi-plus" [text]="true" (onClick)="addItem()" />
+          <div class="field-row">
+            <label class="field grow">
+              Наименование
+              <input type="text" [(ngModel)]="row.name" placeholder="Что нужно закупить" />
+            </label>
+            <label class="field qty">
+              Количество
+              <input type="number" min="0.001" [(ngModel)]="row.quantity" />
+            </label>
+            <label class="field unit">
+              Ед.
+              <input type="text" [(ngModel)]="row.unit" />
+            </label>
+          </div>
+          <label class="field">
+            Комментарий для закупщика
+            <input type="text" [(ngModel)]="row.note" placeholder="Необязательно" />
+          </label>
+        </div>
+      }
+      <button class="btn secondary" (click)="addItem()">+ Добавить позицию</button>
 
-      @if (error()) {
-        <p class="error">{{ error() }}</p>
+      @if (error(); as e) {
+        <p class="form-error">{{ e }}</p>
       }
 
       <div class="actions">
-        <p-button label="Сохранить" [loading]="busy()" (onClick)="save()" />
-        <p-button label="Отмена" severity="secondary" [text]="true" (onClick)="cancel()" />
+        <button class="btn" [disabled]="busy()" (click)="save()">
+          {{ busy() ? 'Сохранение…' : 'Сохранить' }}
+        </button>
+        <button class="btn secondary" (click)="cancel()">Отмена</button>
       </div>
-    </p-card>
+    </div>
   `,
   styles: [
     `
-      .grid {
-        display: grid;
-        grid-template-columns: 10rem 1fr;
-        gap: 0.5rem 1rem;
-        align-items: center;
-        max-width: 40rem;
-      }
-      .items input {
-        width: 100%;
-      }
-      table.items {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 0.5rem;
-      }
-      table.items th,
-      table.items td {
-        padding: 0.35rem;
-        text-align: left;
-      }
-      .error {
-        color: var(--p-red-500);
-      }
-      .actions {
+      .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+      .form-grid { display: flex; flex-direction: column; gap: 0.75rem; max-width: 40rem; }
+      .field-row { display: flex; gap: 0.75rem; }
+      .grow { flex: 1; }
+      .qty { width: 7rem; }
+      .unit { width: 5rem; }
+      .item-block {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 0.85rem 1rem;
+        margin-bottom: 0.75rem;
         display: flex;
-        gap: 0.5rem;
-        margin-top: 1rem;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .item-head { display: flex; justify-content: space-between; align-items: center; }
+      .item-no {
+        width: 1.5rem; height: 1.5rem;
+        border-radius: 50%;
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-size: 0.8rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .hint { margin: -0.3rem 0 0; font-size: 0.8rem; }
+      .hint.ok { color: var(--success); }
+      .danger-text { color: var(--danger); }
+      .btn.ghost.danger-text:hover { background: var(--danger-soft); }
+      .form-error { color: var(--danger); }
+      .actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+      @media (max-width: 640px) {
+        .field-row { flex-direction: column; gap: 0.6rem; }
+        .qty, .unit { width: 100%; }
       }
     `,
   ],
 })
 export class RequestForm {
   private readonly api = inject(RequestsService);
-  private readonly toast = inject(MessageService);
+  private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  readonly priorityOptions = priorityOptions;
+  protected readonly priorityLabels = priorityLabels;
+  protected readonly priorityKeys = Object.keys(priorityLabels) as RequestPriority[];
+  protected readonly host = storeHost;
+
   isEdit = false;
   requestId: string | null = null;
 
+  readonly number = signal('');
   readonly title = signal('');
-  readonly priority = signal<RequestPriority>('Normal');
-  readonly requiredBy = signal<Date>(new Date());
-  readonly items = signal<ItemRow[]>([{ name: '', code: '', quantity: 1, unit: 'шт', note: '' }]);
+  priority: RequestPriority = 'Normal';
+  requiredBy = formatDate(new Date());
+  readonly items = signal<ItemRow[]>([this.emptyRow()]);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -153,26 +192,34 @@ export class RequestForm {
       this.requestId = id;
       this.api.byId(id).subscribe({
         next: (r: RequestDetail) => {
+          this.number.set(r.number);
           this.title.set(r.title);
-          this.priority.set(r.priority);
-          const [y, m, d] = r.requiredByDate.split('-').map(Number);
-          this.requiredBy.set(new Date(y, m - 1, d));
+          this.priority = r.priority;
+          this.requiredBy = r.requiredByDate.split('T')[0];
           this.items.set(
-            r.items.map((i) => ({
-              name: i.name,
-              code: i.code ?? '',
-              quantity: i.quantity,
-              unit: i.unit,
-              note: i.note ?? '',
-            })),
+            r.items.length
+              ? r.items.map((i) => ({
+                  url: i.url ?? '',
+                  name: i.name,
+                  code: i.code ?? '',
+                  quantity: i.quantity,
+                  unit: i.unit,
+                  note: i.note ?? '',
+                }))
+              : [this.emptyRow()],
           );
         },
+        error: (err: unknown) => this.toast.error(extractError(err)),
       });
     }
   }
 
+  private emptyRow(): ItemRow {
+    return { url: '', name: '', code: '', quantity: 1, unit: 'шт', note: '' };
+  }
+
   addItem(): void {
-    this.items.update((rows) => [...rows, { name: '', code: '', quantity: 1, unit: 'шт', note: '' }]);
+    this.items.update((rows) => [...rows, this.emptyRow()]);
   }
 
   removeItem(index: number): void {
@@ -191,39 +238,37 @@ export class RequestForm {
     const itemRows = rows.map((r) => ({
       name: r.name.trim(),
       code: r.code?.trim() || null,
+      url: r.url?.trim() || null,
       quantity: Number(r.quantity ?? 0),
       unit: r.unit?.trim() || 'шт',
       note: r.note?.trim() || null,
     }));
-    const requiredByDate = formatDate(this.requiredBy() ?? new Date());
+    const requiredByDate = (this.requiredBy || formatDate(new Date())).split('T')[0];
 
     const call$: Observable<unknown> = this.isEdit
       ? this.api.update(this.requestId!, {
           requestId: this.requestId!,
           title: this.title().trim(),
-          priority: this.priority(),
+          priority: this.priority,
           requiredByDate,
           items: itemRows,
         })
       : this.api.create({
           title: this.title().trim(),
-          priority: this.priority(),
+          priority: this.priority,
           requiredByDate,
           items: itemRows,
         });
 
     call$.subscribe({
-      next: (res: unknown) => {
-        const id =
-          this.isEdit
-            ? this.requestId
-            : (res as { id: string })?.id;
-        this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Заявка сохранена', life: 3000 });
-        this.router.navigate(['/requests', id]);
+      next: (res) => {
+        const id = this.isEdit ? this.requestId : (res as { id: string })?.id;
+        this.toast.success('Заявка сохранена');
+        void this.router.navigate(['/requests', id]);
       },
       error: (err: unknown) => {
         this.busy.set(false);
-        this.error.set(extractError(err as never));
+        this.error.set(extractError(err));
       },
     });
   }
@@ -232,4 +277,3 @@ export class RequestForm {
     void this.router.navigate(['/requests/mine']);
   }
 }
-

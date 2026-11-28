@@ -1,9 +1,9 @@
 import { RequestPriority, RequestStatus, ItemStatus } from '../core/models/api';
 
-export const requestStatusLabels: Record<RequestStatus, any> = {
+export const requestStatusLabels: Record<RequestStatus, string> = {
   Draft: 'Черновик',
   OnApproval: 'На согласовании',
-  Approved: 'Согласована',
+  Approved: 'Новая',
   PartiallyOrdered: 'Частично заказана',
   Ordered: 'Заказана',
   PartiallyDelivered: 'Частично поставлена',
@@ -11,43 +11,43 @@ export const requestStatusLabels: Record<RequestStatus, any> = {
   Cancelled: 'Отменена',
 };
 
-export const requestStatusSeverity: Record<RequestStatus, any> = {
-  Draft: 'secondary',
-  OnApproval: 'warn',
-  Approved: 'info',
-  PartiallyOrdered: 'info',
-  Ordered: 'info',
-  PartiallyDelivered: 'info',
-  Delivered: 'success',
-  Cancelled: 'danger',
+export const requestStatusClass: Record<RequestStatus, string> = {
+  Draft: 'gray',
+  OnApproval: 'amber',
+  Approved: 'blue',
+  PartiallyOrdered: 'blue',
+  Ordered: 'blue',
+  PartiallyDelivered: 'teal',
+  Delivered: 'green',
+  Cancelled: 'red',
 };
 
-export const itemStatusLabels: Record<ItemStatus, any> = {
+export const itemStatusLabels: Record<ItemStatus, string> = {
   New: 'Новая',
   Ordered: 'Заказана',
   Delivered: 'Поставлена',
   Cancelled: 'Отменена',
 };
 
-export const itemStatusSeverity: Record<ItemStatus, any> = {
-  New: 'secondary',
-  Ordered: 'info',
-  Delivered: 'success',
-  Cancelled: 'danger',
+export const itemStatusClass: Record<ItemStatus, string> = {
+  New: 'blue',
+  Ordered: 'teal',
+  Delivered: 'green',
+  Cancelled: 'red',
 };
 
-export const priorityLabels: Record<RequestPriority, any> = {
+export const priorityLabels: Record<RequestPriority, string> = {
   Low: 'Низкий',
   Normal: 'Обычный',
   High: 'Высокий',
-  Critical: 'Критический',
+  Critical: 'Срочно',
 };
 
-export const prioritySeverity: Record<RequestPriority, any> = {
-  Low: 'secondary',
-  Normal: 'info',
-  High: 'warn',
-  Critical: 'danger',
+export const priorityClass: Record<RequestPriority, string> = {
+  Low: 'gray',
+  Normal: 'blue',
+  High: 'amber',
+  Critical: 'red',
 };
 
 export const eventTypeLabels: Record<string, string> = {
@@ -64,16 +64,21 @@ export const eventTypeLabels: Record<string, string> = {
   CommentAdded: 'Добавлен комментарий',
 };
 
-export const eventTypeSeverity: Record<string, string> = {
-  RequestCreated: 'secondary',
-  RequestUpdated: 'secondary',
-  RequestSubmitted: 'info',
-  RequestApproved: 'success',
-  RequestRejected: 'danger',
-  RequestTakenInWork: 'info',
-  RequestCancelled: 'danger',
-  ItemOrdered: 'info',
-  ItemDelivered: 'success',
-  ItemCancelled: 'danger',
-  CommentAdded: 'secondary',
-};
+export function daysUntil(dateIso: string): number | null {
+  const [y, m, d] = dateIso.split('T')[0].split('-').map(Number);
+  if (!y) return null;
+  const target = new Date(y, m - 1, d);
+  const today = new Date();
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((target.getTime() - t0.getTime()) / 86400000);
+}
+
+export function deadlineText(dateIso: string): { text: string; cls: string } {
+  const days = daysUntil(dateIso);
+  const date = dateIso.split('T')[0].split('-').reverse().join('.');
+  if (days === null) return { text: date, cls: 'muted' };
+  if (days < 0) return { text: `${date} · просрочено на ${-days} дн.`, cls: 'red' };
+  if (days === 0) return { text: `${date} · сегодня`, cls: 'red' };
+  if (days === 1) return { text: `${date} · завтра`, cls: 'amber' };
+  return { text: `${date} · через ${days} дн.`, cls: 'muted' };
+}

@@ -1,63 +1,57 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TableModule } from 'primeng/table';
-import { ButtonModule } from 'primeng/button';
-import { CheckboxModule } from 'primeng/checkbox';
 import { AdminService } from '../admin.service';
 import { extractError } from '../../shared/error';
-import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
+import { ToastService, Toasts } from '../../shared/toast';
 import { RoleDto } from '../../core/models/api';
 import { AllPermissions } from '../../core/permissions';
 
 @Component({
   selector: 'app-admin-roles',
-  imports: [ToastModule, FormsModule, TableModule, ButtonModule, CheckboxModule],
+  imports: [Toasts, FormsModule],
   template: `
-    <h2>Роли</h2>
-    <p-toast />
-    <p-table [value]="items()" [loading]="loading()">
-      <ng-template #header>
-        <tr>
-          <th>Роль</th>
-          <th>Разрешения</th>
-          <th></th>
-        </tr>
-      </ng-template>
-      <ng-template #body let-r>
-        <tr>
-          <td>{{ r.name }}</td>
-          <td class="perms">
-            @for (p of AllPermissions; track p.key) {
-              <label class="perm">
-                <p-checkbox [(ngModel)]="draft()[r.name][p.key]" [binary]="true" [ngModelOptions]="{ standalone: true }" />
-                {{ p.label }}
-              </label>
-            }
-          </td>
-          <td>
-            <p-button label="Сохранить" size="small" [loading]="busy()" (onClick)="save(r)" />
-          </td>
-        </tr>
-      </ng-template>
-    </p-table>
+    <app-toasts />
+    <h2>Роли и права</h2>
+    <p class="muted">Права настраиваются без изменения кода — отметьте, что разрешено каждой роли</p>
+
+    @for (r of items(); track r.name) {
+      <div class="card">
+        <div class="role-head">
+          <h3>{{ r.name }}</h3>
+          <button class="btn small" [disabled]="busy()" (click)="save(r)">Сохранить</button>
+        </div>
+        <div class="perms">
+          @for (p of AllPermissions; track p.key) {
+            <label class="checkbox">
+              <input
+                type="checkbox"
+                [checked]="draft()[r.name]?.[p.key] ?? false"
+                (change)="toggle(r.name, p.key, $any($event.target).checked)"
+              />
+              {{ p.label }}
+            </label>
+          }
+        </div>
+      </div>
+    }
   `,
   styles: [
     `
-      .perms { display: flex; flex-direction: column; gap: 0.3rem; }
-      .perm { display: flex; gap: 0.4rem; align-items: center; }
-      h2 { margin-top: 0; }
+      h2 { margin-bottom: 0.25rem; }
+      .role-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+      .role-head h3 { margin: 0; color: var(--text); }
+      .perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.4rem 1rem; }
+      .checkbox { display: inline-flex; gap: 0.4rem; align-items: center; }
     `,
   ],
 })
 export class AdminRoles {
+  protected readonly AllPermissions = AllPermissions;
   private readonly api = inject(AdminService);
-  private readonly toast = inject(MessageService);
+  private readonly toast = inject(ToastService);
 
-  readonly AllPermissions = AllPermissions;
   readonly items = signal<RoleDto[]>([]);
   readonly draft = signal<Record<string, Record<string, boolean>>>({});
-  readonly loading = signal(false);
   readonly busy = signal(false);
 
   constructor() {
@@ -65,7 +59,6 @@ export class AdminRoles {
   }
 
   reload(): void {
-    this.loading.set(true);
     this.api.roles().subscribe({
       next: (roles) => {
         const draft: Record<string, Record<string, boolean>> = {};
@@ -75,10 +68,16 @@ export class AdminRoles {
         }
         this.items.set(roles);
         this.draft.set(draft);
-        this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: unknown) => this.toast.error(extractError(err)),
     });
+  }
+
+  toggle(role: string, permission: string, checked: boolean): void {
+    this.draft.update((all) => ({
+      ...all,
+      [role]: { ...all[role], [permission]: checked },
+    }));
   }
 
   save(role: RoleDto): void {
@@ -86,8 +85,15 @@ export class AdminRoles {
     const selected = AllPermissions.filter((p) => draft[p.key]).map((p) => p.key);
     this.busy.set(true);
     this.api.setRolePermissions(role.name, selected).subscribe({
-      next: () => { this.busy.set(false); this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Разрешения сохранены', life: 3000 }); this.reload(); },
-      error: (err: unknown) => { this.busy.set(false); this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }); },
+      next: () => {
+        this.busy.set(false);
+        this.toast.success('Разрешения сохранены');
+        this.reload();
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.toast.error(extractError(err));
+      },
     });
   }
 }

@@ -1,70 +1,92 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { CardModule } from 'primeng/card';
 import { AuthService } from '../../core/auth/auth.service';
-import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
+import { ToastService, Toasts } from '../../shared/toast';
 import { extractError } from '../../shared/error';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, ButtonModule, InputTextModule, CardModule, ToastModule],
+  imports: [FormsModule, Toasts],
   template: `
-    <p-toast />
+    <app-toasts />
     <div class="login-wrap">
-      <p-card header="Заявки на закупку" subheader="Вход в систему">
-        <div class="p-field">
-          <label for="userName">Логин</label>
-          <input pInputText id="userName" [(ngModel)]="userName" autocomplete="username" />
-        </div>
-        <div class="p-field">
-          <label for="password">Пароль</label>
+      <div class="login-card">
+        <div class="login-logo">ЗК</div>
+        <h1>Заявки на закупку</h1>
+        <p class="muted">Вход в систему</p>
+        <label class="field">
+          Логин
+          <input type="text" [(ngModel)]="userName" autocomplete="username" />
+        </label>
+        <label class="field">
+          Пароль
           <input
-            pInputText
-            id="password"
             type="password"
             [(ngModel)]="password"
             autocomplete="current-password"
             (keyup.enter)="submit()"
           />
-        </div>
+        </label>
         @if (error()) {
-          <p class="error">{{ error() }}</p>
+          <p class="login-error">{{ error() }}</p>
         }
-        <p-button label="Войти" [loading]="busy()" (onClick)="submit()" />
-      </p-card>
+        <button class="btn login-btn" [disabled]="busy()" (click)="submit()">
+          {{ busy() ? 'Вход…' : 'Войти' }}
+        </button>
+      </div>
     </div>
   `,
   styles: [
     `
       .login-wrap {
-        display: flex;
-        justify-content: center;
-        align-items: center;
         min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
       }
-      p-card {
+      .login-card {
         width: 22rem;
-      }
-      .p-field {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        box-shadow: 0 8px 30px rgba(16, 24, 40, 0.1);
+        padding: 2rem;
         display: flex;
         flex-direction: column;
-        gap: 0.25rem;
-        margin-bottom: 1rem;
+        gap: 0.9rem;
+        text-align: center;
       }
-      .error {
-        color: var(--p-red-500);
+      .login-logo {
+        width: 3rem;
+        height: 3rem;
+        margin: 0 auto;
+        border-radius: 10px;
+        background: var(--primary);
+        color: #fff;
+        font-weight: 700;
+        font-size: 1.2rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
+      .login-error {
+        color: var(--danger);
+        margin: 0;
+      }
+      .login-btn {
+        justify-content: center;
+        padding: 0.6rem;
+      }
+      h1 { font-size: 1.2rem; margin: 0; }
     `,
   ],
 })
 export class Login {
   private readonly auth = inject(AuthService);
-  private readonly toast = inject(MessageService);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
 
   readonly userName = signal('');
   readonly password = signal('');
@@ -79,9 +101,12 @@ export class Login {
       next: () => this.router.navigate(['/requests/mine']),
       error: (err: unknown) => {
         this.busy.set(false);
-        const msg = (err as { status?: number })?.status === 401 ? 'Неверный логин или пароль' : extractError(err);
+        const msg =
+          (err as { status?: number })?.status === 401
+            ? 'Неверный логин или пароль'
+            : extractError(err);
         this.error.set(msg);
-        this.toast.add({ severity: 'error', summary: 'Ошибка входа', detail: msg, life: 6000 });
+        this.toast.error(msg, 'Ошибка входа');
       },
     });
   }

@@ -38,6 +38,12 @@ export const routes: Routes = [
           import('./features/requests/request-form').then((m) => m.RequestForm),
       },
       {
+        path: 'deliveries',
+        canActivate: [permissionGuard(Permissions.PurchasingMarkDelivered)],
+        loadComponent: () =>
+          import('./features/requests/deliveries').then((m) => m.Deliveries),
+      },
+      {
         path: 'requests/:id',
         loadComponent: () =>
           import('./features/requests/request-detail').then((m) => m.RequestDetail),

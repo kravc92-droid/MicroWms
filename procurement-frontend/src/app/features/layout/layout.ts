@@ -1,43 +1,38 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
 import { AuthService } from '../../core/auth/auth.service';
+import { ToastService } from '../../shared/toast';
 import { Permissions } from '../../core/permissions';
 
 @Component({
   selector: 'app-layout',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ButtonModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
   template: `
     <header class="topbar">
-      <span class="brand">Заявки на закупку</span>
-      <nav>
-        <a routerLink="/requests/mine" routerLinkActive="active">Мои заявки</a>
-        @if (auth.has(Permissions.RequestsViewAll)) {
-          <a routerLink="/requests/queue" routerLinkActive="active">Общая очередь</a>
-        }
-        @if (auth.has(Permissions.RequestsCreate)) {
-          <a routerLink="/requests/new" routerLinkActive="active">Новая заявка</a>
-        }
-        @if (auth.hasAny([Permissions.AdminUsers, Permissions.AdminRoles, Permissions.AdminDepartments, Permissions.AdminAudit])) {
-          <span class="admin-group">
-            @if (auth.has(Permissions.AdminUsers)) {
-              <a routerLink="/admin/users" routerLinkActive="active">Пользователи</a>
-            }
-            @if (auth.has(Permissions.AdminDepartments)) {
-              <a routerLink="/admin/departments" routerLinkActive="active">Подразделения</a>
-            }
-            @if (auth.has(Permissions.AdminRoles)) {
-              <a routerLink="/admin/roles" routerLinkActive="active">Роли</a>
-            }
-            @if (auth.has(Permissions.AdminAudit)) {
-              <a routerLink="/admin/audit" routerLinkActive="active">Аудит</a>
-            }
-          </span>
-        }
-      </nav>
-      <span class="spacer"></span>
-      <span class="user">{{ auth.userDisplayName() }}</span>
-      <p-button label="Выйти" severity="secondary" [text]="true" (onClick)="logout()" />
+      <div class="topbar-inner">
+        <a routerLink="/requests/mine" class="brand">
+          <span class="brand-mark">ЗК</span>
+          <span>Заявки на закупку</span>
+        </a>
+        <nav>
+          <a routerLink="/requests/mine" routerLinkActive="active">Мои заявки</a>
+          @if (auth.has(Permissions.RequestsViewAll)) {
+            <a routerLink="/requests/queue" routerLinkActive="active">Очередь</a>
+          }
+          @if (auth.has(Permissions.PurchasingMarkDelivered)) {
+            <a routerLink="/deliveries" routerLinkActive="active">Поставки</a>
+          }
+          @if (auth.hasAny([Permissions.AdminUsers, Permissions.AdminRoles, Permissions.AdminDepartments, Permissions.AdminAudit])) {
+            <a routerLink="/admin/users" routerLinkActive="active">Админ</a>
+          }
+        </nav>
+        <span class="spacer"></span>
+        <span class="user-chip">
+          <span class="avatar">{{ initials }}</span>
+          <span class="user-name">{{ auth.userDisplayName() }}</span>
+        </span>
+        <button class="btn ghost" (click)="logout()">Выйти</button>
+      </div>
     </header>
     <main class="content">
       <router-outlet />
@@ -46,48 +41,70 @@ import { Permissions } from '../../core/permissions';
   styles: [
     `
       .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        z-index: 50;
+      }
+      .topbar-inner {
         display: flex;
         align-items: center;
         gap: 1rem;
-        padding: 0.5rem 1rem;
-        border-bottom: 1px solid var(--p-content-border-color);
-      }
-      .brand {
-        font-weight: 700;
-        white-space: nowrap;
-      }
-      nav {
-        display: flex;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-      }
-      nav a {
-        padding: 0.35rem 0.75rem;
-        border-radius: 6px;
-        text-decoration: none;
-        color: var(--p-text-muted-color);
-      }
-      nav a.active,
-      nav a:hover {
-        background: var(--p-content-border-color);
-        color: var(--p-text-color);
-      }
-      .admin-group {
-        display: flex;
-        gap: 0.5rem;
-        padding-left: 0.75rem;
-        border-left: 1px solid var(--p-content-border-color);
-      }
-      .spacer {
-        flex: 1;
-      }
-      .user {
-        color: var(--p-text-muted-color);
-      }
-      .content {
-        padding: 1rem;
+        padding: 0.5rem 1.25rem;
         max-width: 80rem;
         margin: 0 auto;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .brand:hover { text-decoration: none; }
+      .brand-mark {
+        background: var(--primary);
+        color: #fff;
+        border-radius: 8px;
+        width: 1.8rem;
+        height: 1.8rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+      }
+      nav { display: flex; gap: 0.25rem; }
+      nav a {
+        padding: 0.4rem 0.8rem;
+        border-radius: 8px;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      nav a:hover { text-decoration: none; background: var(--bg); color: var(--text); }
+      nav a.active { background: var(--primary-soft); color: var(--primary); }
+      .user-chip { display: flex; align-items: center; gap: 0.45rem; }
+      .avatar {
+        width: 1.8rem;
+        height: 1.8rem;
+        border-radius: 50%;
+        background: var(--primary-soft);
+        color: var(--primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.75rem;
+        font-weight: 700;
+      }
+      .user-name { font-weight: 500; }
+      .content {
+        max-width: 80rem;
+        margin: 0 auto;
+        padding: 1.25rem;
+      }
+      @media (max-width: 640px) {
+        .user-name { display: none; }
+        .topbar-inner { flex-wrap: wrap; }
       }
     `,
   ],
@@ -96,6 +113,11 @@ export class Layout {
   protected readonly auth = inject(AuthService);
   protected readonly Permissions = Permissions;
   private readonly router = inject(Router);
+
+  get initials(): string {
+    const parts = (this.auth.userDisplayName() || '').trim().split(/\s+/);
+    return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
+  }
 
   logout(): void {
     this.auth.logout();

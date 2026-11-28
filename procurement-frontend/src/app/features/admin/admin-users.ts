@@ -1,27 +1,23 @@
 import { Component, inject, signal } from '@angular/core';
+import { Observable } from 'rxjs';
 import { FormsModule } from '@angular/forms';
-import { TableModule } from 'primeng/table';
-import { ButtonModule } from 'primeng/button';
-import { DialogModule } from 'primeng/dialog';
-import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
-import { MultiSelectModule } from 'primeng/multiselect';
 import { AdminService } from '../admin.service';
 import { extractError } from '../../shared/error';
-import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
+import { ToastService, Toasts } from '../../shared/toast';
 import { DepartmentDto, RoleDto, UserDto } from '../../core/models/api';
-import { Observable } from 'rxjs';
 
 @Component({
   selector: 'app-admin-users',
-  imports: [ToastModule, FormsModule, TableModule, ButtonModule, DialogModule, InputTextModule, SelectModule, MultiSelectModule],
+  imports: [Toasts, FormsModule],
   template: `
-    <h2>Пользователи</h2>
-    <p-toast />
-    <p-button label="Добавить" icon="pi pi-plus" (onClick)="openCreate()" />
-    <p-table [value]="users()" [loading]="loading()">
-      <ng-template #header>
+    <app-toasts />
+    <div class="page-head">
+      <h2>Пользователи</h2>
+      <button class="btn" (click)="openCreate()">+ Добавить</button>
+    </div>
+
+    <table class="data">
+      <thead>
         <tr>
           <th>Логин</th>
           <th>Имя</th>
@@ -30,57 +26,77 @@ import { Observable } from 'rxjs';
           <th>Роли</th>
           <th></th>
         </tr>
-      </ng-template>
-      <ng-template #body let-u>
-        <tr>
-          <td>{{ u.userName }}</td>
-          <td>{{ u.displayName }}</td>
-          <td>{{ u.email }}</td>
-          <td>{{ deptName(u.departmentId) }}</td>
-          <td>{{ u.roles.join(', ') }}</td>
-          <td><p-button label="Изменить" size="small" [text]="true" (onClick)="openEdit(u)" /></td>
-        </tr>
-      </ng-template>
-    </p-table>
-
-    <p-dialog [header]="editingId ? 'Изменить пользователя' : 'Новый пользователь'" [(visible)]="dialog" [modal]="true" [style]="{ width: '28rem' }">
-      <div class="form">
-        @if (!editingId) {
-          <label>Логин *</label>
-          <input pInputText [(ngModel)]="userName" />
-          <label>Пароль *</label>
-          <input pInputText type="password" [(ngModel)]="password" />
+      </thead>
+      <tbody>
+        @for (u of users(); track u.id) {
+          <tr>
+            <td>{{ u.userName }}</td>
+            <td>{{ u.displayName }}</td>
+            <td>{{ u.email }}</td>
+            <td>{{ deptName(u.departmentId) }}</td>
+            <td>{{ u.roles.join(', ') }}</td>
+            <td><button class="btn link small" (click)="openEdit(u)">Изменить</button></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="muted" style="text-align:center; padding:2rem">Пользователей нет</td></tr>
         }
-        <label>Имя *</label>
-        <input pInputText [(ngModel)]="displayName" />
-        <label>Email</label>
-        <input pInputText [(ngModel)]="email" />
-        <label>Подразделение</label>
-        <p-select [options]="deptOptions()" placeholder="Не выбрано" [showClear]="true" optionLabel="label" optionValue="value" [(ngModel)]="departmentId" />
-        <label>Роли</label>
-        <p-multiselect [options]="roleOptions()" optionLabel="label" optionValue="value" [(ngModel)]="roles" [filter]="false" />
+      </tbody>
+    </table>
+
+    @if (dialog) {
+      <div class="overlay" (click)="dialog = false">
+        <div class="dialog" (click)="$event.stopPropagation()">
+          <h3>{{ editingId ? 'Изменить пользователя' : 'Новый пользователь' }}</h3>
+          <div class="dialog-body">
+            @if (!editingId) {
+              <label class="field">Логин *<input type="text" [(ngModel)]="userName" /></label>
+              <label class="field">Пароль *<input type="password" [(ngModel)]="password" /></label>
+            }
+            <label class="field">Имя *<input type="text" [(ngModel)]="displayName" /></label>
+            <label class="field">Email<input type="text" [(ngModel)]="email" /></label>
+            <label class="field">
+              Подразделение
+              <select [(ngModel)]="departmentId">
+                <option [ngValue]="null">Не выбрано</option>
+                @for (d of depts(); track d.id) {
+                  <option [value]="d.id">{{ d.name }}</option>
+                }
+              </select>
+            </label>
+            <div class="field-label">Роли</div>
+            <div class="roles">
+              @for (r of roleOptions(); track r) {
+                <label class="checkbox">
+                  <input type="checkbox" [checked]="roles.includes(r)" (change)="toggleRole(r, $any($event.target).checked)" />
+                  {{ r }}
+                </label>
+              }
+            </div>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn secondary" (click)="dialog = false">Отмена</button>
+            <button class="btn" [disabled]="busy()" (click)="save()">{{ busy() ? 'Сохранение…' : 'Сохранить' }}</button>
+          </div>
+        </div>
       </div>
-      <ng-template #footer>
-        <p-button label="Отмена" [text]="true" severity="secondary" (onClick)="dialog = false" />
-        <p-button label="Сохранить" [loading]="busy()" (onClick)="save()" />
-      </ng-template>
-    </p-dialog>
+    }
   `,
   styles: [
     `
-      .form { display: flex; flex-direction: column; gap: 0.4rem; }
-      h2 { margin-top: 0; }
+      .page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+      .field-label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+      .roles { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+      .checkbox { display: inline-flex; gap: 0.35rem; align-items: center; }
     `,
   ],
 })
 export class AdminUsers {
   private readonly api = inject(AdminService);
-  private readonly toast = inject(MessageService);
+  private readonly toast = inject(ToastService);
 
   readonly users = signal<UserDto[]>([]);
-  readonly deptOptions = signal<{ label: string; value: string }[]>([]);
-  readonly roleOptions = signal<{ label: string; value: string }[]>([]);
-  readonly loading = signal(false);
+  readonly depts = signal<DepartmentDto[]>([]);
+  readonly roleOptions = signal<string[]>([]);
   readonly busy = signal(false);
   dialog = false;
 
@@ -92,29 +108,34 @@ export class AdminUsers {
   departmentId: string | null = null;
   roles: string[] = [];
 
-  private depts: DepartmentDto[] = [];
+  private deptList: DepartmentDto[] = [];
 
   constructor() {
     this.reload();
   }
 
   reload(): void {
-    this.loading.set(true);
     this.api.users().subscribe({
-      next: (u) => { this.users.set(u); this.loading.set(false); },
-      error: () => this.loading.set(false),
+      next: (u) => this.users.set(u),
+      error: (err: unknown) => this.toast.error(extractError(err)),
     });
-    this.api.departments().subscribe({ next: (d) => {
-      this.depts = d;
-      this.deptOptions.set(d.map((x) => ({ label: x.name, value: x.id })));
-    }});
-    this.api.roles().subscribe({ next: (r: RoleDto[]) => {
-      this.roleOptions.set(r.map((x) => ({ label: x.name, value: x.name })));
-    }});
+    this.api.departments().subscribe({
+      next: (d) => {
+        this.deptList = d;
+        this.depts.set(d);
+      },
+    });
+    this.api.roles().subscribe({
+      next: (r: RoleDto[]) => this.roleOptions.set(r.map((x) => x.name)),
+    });
   }
 
   deptName(id: string | null | undefined): string {
-    return this.depts.find((d) => d.id === id)?.name ?? '';
+    return this.deptList.find((d) => d.id === id)?.name ?? '';
+  }
+
+  toggleRole(role: string, checked: boolean): void {
+    this.roles = checked ? [...this.roles, role] : this.roles.filter((x) => x !== role);
   }
 
   openCreate(): void {
@@ -157,8 +178,16 @@ export class AdminUsers {
           roles: this.roles,
         });
     call$.subscribe({
-      next: () => { this.busy.set(false); this.dialog = false; this.reload(); },
-      error: (err: unknown) => { this.busy.set(false); this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }); },
+      next: () => {
+        this.busy.set(false);
+        this.dialog = false;
+        this.toast.success('Пользователь сохранён');
+        this.reload();
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.toast.error(extractError(err));
+      },
     });
   }
 }
