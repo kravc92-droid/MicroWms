@@ -15,7 +15,9 @@ import {
   deadlineText,
 } from '../../shared/labels';
 
-type ChipKey = 'new' | 'mine' | 'awaiting' | 'overdue' | 'all';
+type ChipKey = 'new' | 'mine' | 'awaiting' | 'overdue' | 'all' | 'archive';
+
+const ARCHIVE_STATUSES = ['Delivered', 'Cancelled'];
 
 @Component({
   selector: 'app-request-list',
@@ -34,16 +36,14 @@ type ChipKey = 'new' | 'mine' | 'awaiting' | 'overdue' | 'all';
       }
     </div>
 
-    @if (mode() === 'queue') {
-      <div class="chips">
-        @for (c of chips; track c.key) {
-          <button class="chip" [class.active]="chip() === c.key" (click)="setChip(c.key)">
-            {{ c.label }}
-            <span class="count">{{ counts()[c.key] ?? 0 }}</span>
-          </button>
-        }
-      </div>
-    }
+    <div class="chips">
+      @for (c of visibleChips(); track c.key) {
+        <button class="chip" [class.active]="chip() === c.key" (click)="setChip(c.key)">
+          {{ c.label }}
+          <span class="count">{{ counts()[c.key] ?? 0 }}</span>
+        </button>
+      }
+    </div>
 
     <div class="filters mb">
       <input
@@ -184,6 +184,8 @@ export class RequestList {
   readonly total = signal(0);
   readonly counts = signal<Record<string, number>>({});
   readonly chip = signal<ChipKey>('new');
+
+  private readonly activeStatus = (s: string) => !ARCHIVE_STATUSES.includes(s);
   readonly takingId = signal<string | null>(null);
 
   search = '';
@@ -191,13 +193,23 @@ export class RequestList {
 
   private debounceHandle: ReturnType<typeof setTimeout> | null = null;
 
-  readonly chips: { key: ChipKey; label: string }[] = [
+  private readonly queueChips: { key: ChipKey; label: string }[] = [
     { key: 'new', label: 'Новые' },
     { key: 'mine', label: 'Мои в работе' },
     { key: 'awaiting', label: 'Ожидают поставки' },
     { key: 'overdue', label: 'Просроченные' },
-    { key: 'all', label: 'Все' },
+    { key: 'all', label: 'Активные' },
+    { key: 'archive', label: 'Архив' },
   ];
+
+  private readonly mineChips: { key: ChipKey; label: string }[] = [
+    { key: 'all', label: 'Активные' },
+    { key: 'archive', label: 'Архив' },
+  ];
+
+  readonly visibleChips = computed(() =>
+    this.mode() === 'queue' ? this.queueChips : this.mineChips,
+  );
 
   readonly title = computed(() =>
     this.mode() === 'mine' ? 'Мои заявки' : 'Очередь закупок',
@@ -207,6 +219,7 @@ export class RequestList {
 
   constructor() {
     this.mode.set((this.route.snapshot.data['mode'] as 'mine' | 'queue') ?? 'mine');
+    this.chip.set(this.mode() === 'mine' ? 'all' : 'new');
     this.load();
   }
 
@@ -240,15 +253,17 @@ export class RequestList {
         case 'new':
           return r.status === 'Approved' && !r.assignedBuyerId;
         case 'mine':
-          return r.assignedBuyerId === meId && r.status !== 'Delivered' && r.status !== 'Cancelled';
+          return r.assignedBuyerId === meId && this.activeStatus(r.status);
         case 'awaiting':
           return ['PartiallyOrdered', 'Ordered', 'PartiallyDelivered'].includes(r.status);
         case 'overdue': {
           const dl = deadlineText(r.requiredByDate);
-          return dl.cls === 'red' && r.status !== 'Delivered' && r.status !== 'Cancelled';
+          return dl.cls === 'red' && this.activeStatus(r.status);
         }
+        case 'archive':
+          return !this.activeStatus(r.status);
         default:
-          return true;
+          return this.activeStatus(r.status);
       }
     });
     this.rows.set(filtered);
@@ -268,43 +283,29 @@ export class RequestList {
     request$.subscribe({
       next: (res) => {
         this.allRows.set(res.items ?? []);
-        if (this.mode() === 'queue' && !this.countsComputed()) {
-          this.computeCounts(res.items ?? []);
-        }
-        if (this.mode() === 'queue') {
-          this.applyChip();
-        } else {
-          this.rows.set(res.items ?? []);
-          this.total.set(res.total ?? 0);
-        }
+        this.computeCounts(res.items ?? []);
+        this.applyChip();
       },
       error: (err: unknown) => this.toast.error(extractError(err), 'Ошибка загрузки'),
     });
-  }
-
-  private countsComputedValue = false;
-  private countsComputed(): boolean {
-    return this.countsComputedValue;
   }
 
   private computeCounts(rows: RequestSummary[]): void {
     const meId = this.auth.meId();
     const counts: Record<string, number> = {
       new: rows.filter((r) => r.status === 'Approved' && !r.assignedBuyerId).length,
-      mine: rows.filter(
-        (r) => r.assignedBuyerId === meId && r.status !== 'Delivered' && r.status !== 'Cancelled',
-      ).length,
+      mine: rows.filter((r) => r.assignedBuyerId === meId && this.activeStatus(r.status)).length,
       awaiting: rows.filter((r) =>
         ['PartiallyOrdered', 'Ordered', 'PartiallyDelivered'].includes(r.status),
       ).length,
       overdue: rows.filter((r) => {
         const dl = deadlineText(r.requiredByDate);
-        return dl.cls === 'red' && r.status !== 'Delivered' && r.status !== 'Cancelled';
+        return dl.cls === 'red' && this.activeStatus(r.status);
       }).length,
-      all: rows.length,
+      all: rows.filter((r) => this.activeStatus(r.status)).length,
+      archive: rows.filter((r) => !this.activeStatus(r.status)).length,
     };
     this.counts.set(counts);
-    this.countsComputedValue = true;
   }
 
   take(r: RequestSummary): void {
