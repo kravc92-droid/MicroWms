@@ -31,7 +31,7 @@ import { Permissions } from '../../core/permissions';
           <span class="avatar">{{ initials }}</span>
           <span class="user-name">{{ auth.userDisplayName() }}</span>
         </span>
-        <button class="btn ghost" (click)="logout()">Выйти</button>
+        <button class="btn ghost logout-btn" (click)="logout()">Выйти</button>
       </div>
     </header>
     <main class="content">
@@ -104,8 +104,15 @@ import { Permissions } from '../../core/permissions';
         padding: 1.25rem;
       }
       @media (max-width: 640px) {
-        .user-name { display: none; }
-        .topbar-inner { flex-wrap: wrap; }
+        .topbar-inner { padding: 0.5rem 0.85rem; }
+        nav {
+          order: 3;
+          flex-basis: 100%;
+          overflow-x: auto;
+          padding-bottom: 0.25rem;
+        }
+        .user-chip { order: 1; margin-left: auto; }
+        .logout-btn { order: 1; }
       }
     `,
   ],

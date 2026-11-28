@@ -7,6 +7,7 @@ import { RequestDetail, RequestPriority } from '../../core/models/api';
 import { priorityLabels } from '../../shared/labels';
 import { extractError } from '../../shared/error';
 import { ToastService } from '../../shared/toast';
+import { UNITS } from '../../shared/units';
 
 interface ItemRow {
   url: string;
@@ -99,7 +100,11 @@ function storeHost(url: string): string | null {
             </label>
             <label class="field unit">
               Ед.
-              <input type="text" [(ngModel)]="row.unit" />
+              <select [(ngModel)]="row.unit">
+                @for (u of unitOptions(row); track u) {
+                  <option [value]="u">{{ u }}</option>
+                }
+              </select>
             </label>
           </div>
           <label class="field">
@@ -173,6 +178,13 @@ export class RequestForm {
   protected readonly priorityLabels = priorityLabels;
   protected readonly priorityKeys = Object.keys(priorityLabels) as RequestPriority[];
   protected readonly host = storeHost;
+  protected readonly units = UNITS;
+
+  protected unitOptions(row: ItemRow): string[] {
+    const current = row.unit?.trim();
+    if (current && !this.units.includes(current)) return [...this.units, current];
+    return this.units;
+  }
 
   isEdit = false;
   requestId: string | null = null;
