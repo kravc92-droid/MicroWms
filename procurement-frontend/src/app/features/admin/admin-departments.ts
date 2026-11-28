@@ -1,15 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../admin.service';
+import { AdminNav } from './admin-nav';
 import { extractError } from '../../shared/error';
 import { ToastService, Toasts } from '../../shared/toast';
 import { DepartmentDto } from '../../core/models/api';
 
 @Component({
   selector: 'app-admin-departments',
-  imports: [Toasts, FormsModule],
+  imports: [Toasts, AdminNav, FormsModule],
   template: `
     <app-toasts />
+    <app-admin-nav />
     <h2>Подразделения</h2>
     <div class="add">
       <input type="text" placeholder="Название" [(ngModel)]="newName" (keyup.enter)="create()" />

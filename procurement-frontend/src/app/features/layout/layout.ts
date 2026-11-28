@@ -50,7 +50,8 @@ import { Permissions } from '../../core/permissions';
       .topbar-inner {
         display: flex;
         align-items: center;
-        gap: 1rem;
+        flex-wrap: wrap;
+        gap: 0.75rem 1rem;
         padding: 0.5rem 1.25rem;
         max-width: 80rem;
         margin: 0 auto;

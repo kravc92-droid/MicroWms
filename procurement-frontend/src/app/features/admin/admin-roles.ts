@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../admin.service';
+import { AdminNav } from './admin-nav';
 import { extractError } from '../../shared/error';
 import { ToastService, Toasts } from '../../shared/toast';
 import { RoleDto } from '../../core/models/api';
@@ -8,9 +9,10 @@ import { AllPermissions } from '../../core/permissions';
 
 @Component({
   selector: 'app-admin-roles',
-  imports: [Toasts, FormsModule],
+  imports: [Toasts, AdminNav, FormsModule],
   template: `
     <app-toasts />
+    <app-admin-nav />
     <h2>Роли и права</h2>
     <p class="muted">Права настраиваются без изменения кода — отметьте, что разрешено каждой роли</p>
 
@@ -22,7 +24,7 @@ import { AllPermissions } from '../../core/permissions';
         </div>
         <div class="perms">
           @for (p of AllPermissions; track p.key) {
-            <label class="checkbox">
+            <label class="check-row">
               <input
                 type="checkbox"
                 [checked]="draft()[r.name]?.[p.key] ?? false"
@@ -41,7 +43,7 @@ import { AllPermissions } from '../../core/permissions';
       .role-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
       .role-head h3 { margin: 0; color: var(--text); }
       .perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.4rem 1rem; }
-      .checkbox { display: inline-flex; gap: 0.4rem; align-items: center; }
+      .check-row { display: inline-flex; gap: 0.4rem; align-items: center; }
     `,
   ],
 })

@@ -42,6 +42,9 @@ public static class Permissions
             [Buyer] =
             [
                 RequestsViewAll,
+                RequestsCreate,
+                RequestsEditOwn,
+                RequestsCancelOwn,
                 RequestsCancelAll,
                 PurchasingTake,
                 PurchasingMarkOrdered,
