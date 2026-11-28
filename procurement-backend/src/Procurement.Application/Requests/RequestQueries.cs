@@ -17,7 +17,7 @@ public record GetMyRequestsQuery(RequestFilter Filter)
                 .AsNoTracking()
                 .Where(r => r.CreatedById == UserId);
 
-            return await source.ProjectAsync(query.Filter, cancellationToken);
+            return await source.ProjectAsync(query.Filter, cancellationToken, deps.UserDirectory);
         }
     }
 }
@@ -31,7 +31,7 @@ public record GetQueueQuery(RequestFilter Filter)
             await EnsurePermissionAsync(Perms.RequestsViewAll, cancellationToken);
 
             var source = Db.PurchaseRequests.AsNoTracking();
-            return await source.ProjectAsync(query.Filter, cancellationToken);
+            return await source.ProjectAsync(query.Filter, cancellationToken, deps.UserDirectory);
         }
     }
 }
@@ -62,6 +62,11 @@ public record GetRequestByIdQuery(Guid RequestId)
                 .Select(e => new HistoryEventDto(e.Id, e.ItemId, e.UserId, e.EventType.ToString(), e.Payload, e.CreatedAtUtc))
                 .ToListAsync(cancellationToken);
 
+            var nameIds = new List<Guid> { request.CreatedById };
+            if (request.AssignedBuyerId is { } buyerId)
+                nameIds.Add(buyerId);
+            var names = await deps.UserDirectory.GetNamesAsync(nameIds, cancellationToken);
+
             return new RequestDetailDto(
                 request.Id,
                 request.Number,
@@ -77,13 +82,15 @@ public record GetRequestByIdQuery(Guid RequestId)
                 request.ApprovedAtUtc,
                 request.CancellationReason,
                 request.Items.Select(i => new ItemDto(
-                    i.Id, i.Name, i.Code, i.Quantity, i.Unit, i.Status.ToString(),
+                    i.Id, i.Name, i.Code, i.Url, i.Quantity, i.Unit, i.Status.ToString(),
                     i.Supplier, i.SupplierOrderNo, i.OrderedById, i.OrderedAtUtc,
                     i.ExpectedDeliveryDate, i.DeliveredAtUtc, i.Note)).ToList(),
                 request.Comments
                     .OrderBy(c => c.CreatedAtUtc)
                     .Select(c => new CommentDto(c.Id, c.ItemId, c.AuthorId, c.Text, c.CreatedAtUtc, c.EditedAtUtc)).ToList(),
-                events);
+                events,
+                names.GetValueOrDefault(request.CreatedById),
+                request.AssignedBuyerId is { } buyer ? names.GetValueOrDefault(buyer) : null);
         }
     }
 }
@@ -93,7 +100,8 @@ internal static class RequestQueryExtensions
     public static async Task<PagedResult<RequestSummaryDto>> ProjectAsync(
         this IQueryable<Procurement.Domain.Entities.PurchaseRequest> source,
         RequestFilter filter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IUserDirectory? userDirectory = null)
     {
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -139,6 +147,21 @@ internal static class RequestQueryExtensions
                 r.Items.Count,
                 r.Items.Count(i => i.Status != ItemStatus.Cancelled)))
             .ToListAsync(cancellationToken);
+
+        if (userDirectory is not null)
+        {
+            var nameIds = items.Select(i => i.CreatedById)
+                .Concat(items.Where(i => i.AssignedBuyerId is { }).Select(i => i.AssignedBuyerId!.Value))
+                .ToList();
+            var names = await userDirectory.GetNamesAsync(nameIds, cancellationToken);
+            items = items
+                .Select(i => i with
+                {
+                    CreatedByName = names.GetValueOrDefault(i.CreatedById),
+                    AssignedBuyerName = i.AssignedBuyerId is { } b ? names.GetValueOrDefault(b) : null,
+                })
+                .ToList();
+        }
 
         return new PagedResult<RequestSummaryDto>(items, total);
     }

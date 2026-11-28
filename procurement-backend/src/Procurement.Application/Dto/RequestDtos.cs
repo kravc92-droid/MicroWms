@@ -4,6 +4,7 @@ public record ItemDto(
     Guid Id,
     string Name,
     string? Code,
+    string? Url,
     decimal Quantity,
     string Unit,
     string Status,
@@ -31,7 +32,9 @@ public record RequestSummaryDto(
     DateTime CreatedAtUtc,
     Guid? AssignedBuyerId,
     int ItemsCount,
-    int ActiveItemsCount);
+    int ActiveItemsCount,
+    string? CreatedByName = null,
+    string? AssignedBuyerName = null);
 
 public record RequestDetailDto(
     Guid Id,
@@ -49,9 +52,11 @@ public record RequestDetailDto(
     string? CancellationReason,
     IReadOnlyList<ItemDto> Items,
     IReadOnlyList<CommentDto> Comments,
-    IReadOnlyList<HistoryEventDto> Events);
+    IReadOnlyList<HistoryEventDto> Events,
+    string? CreatedByName = null,
+    string? AssignedBuyerName = null);
 
-public record ItemInput(string Name, string? Code, decimal Quantity, string Unit, string? Note);
+public record ItemInput(string Name, string? Code, string? Url, decimal Quantity, string Unit, string? Note);
 
 public record PagedResult<T>(IReadOnlyList<T> Items, int Total);
 

@@ -15,7 +15,7 @@ public static class TestFactory
     public static PurchaseRequest CreateRequest(int itemCount = 2, bool submit = true)
     {
         var items = Enumerable.Range(1, itemCount)
-            .Select(i => ($"Позиция {i}", (string?)null, 10m, "шт", (string?)null))
+            .Select(i => ($"Позиция {i}", (string?)null, (string?)null, 10m, "шт", (string?)null))
             .ToList();
 
         var request = PurchaseRequest.Create(
