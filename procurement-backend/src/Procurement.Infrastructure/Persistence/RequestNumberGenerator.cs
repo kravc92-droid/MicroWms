@@ -18,9 +18,9 @@ public class RequestNumberGenerator(ProcurementDbContext db) : IRequestNumberGen
         await using var command = connection.CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """
-            INSERT INTO request_counters (year, last_number) VALUES (@year, 1)
-            ON CONFLICT (year) DO UPDATE SET last_number = request_counters.last_number + 1
-            RETURNING last_number;
+            INSERT INTO request_counters ("Year", "LastNumber") VALUES (@year, 1)
+            ON CONFLICT ("Year") DO UPDATE SET "LastNumber" = request_counters."LastNumber" + 1
+            RETURNING "LastNumber";
             """;
 
         var parameter = command.CreateParameter();
