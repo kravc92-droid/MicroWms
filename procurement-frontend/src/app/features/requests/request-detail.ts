@@ -12,7 +12,9 @@ import { TextareaModule } from 'primeng/textarea';
 import { DatePickerModule } from 'primeng/datepicker';
 import { CardModule } from 'primeng/card';
 import { RequestsService } from '../requests.service';
-import { extractError } from './request-form';
+import { extractError } from '../../shared/error';
+import { MessageService } from 'primeng/api';
+import { ToastModule } from 'primeng/toast';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permissions } from '../../core/permissions';
 import {
@@ -44,6 +46,7 @@ function toIsoDate(d: Date | null): string | null {
   selector: 'app-request-detail',
   imports: [
     FormsModule,
+    ToastModule,
     DatePipe,
     RouterLink,
     TableModule,
@@ -56,6 +59,7 @@ function toIsoDate(d: Date | null): string | null {
     CardModule,
   ],
   template: `
+    <p-toast />
     @if (request(); as r) {
       <div class="header">
         <h2>
@@ -297,6 +301,7 @@ function toIsoDate(d: Date | null): string | null {
 })
 export class RequestDetail {
   protected readonly auth = inject(AuthService);
+  private readonly toast = inject(MessageService);
   protected readonly Permissions = Permissions;
   private readonly api = inject(RequestsService);
   private readonly route = inject(ActivatedRoute);
@@ -437,7 +442,7 @@ export class RequestDetail {
         },
         error: (err: unknown) => {
           this.busy.set(false);
-          alert(extractError(err as never));
+          this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 });
         },
       });
   }
@@ -474,7 +479,7 @@ export class RequestDetail {
       },
       error: (err: unknown) => {
         this.busy.set(false);
-        alert(extractError(err as never));
+        this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 });
       },
     });
   }
@@ -492,7 +497,7 @@ export class RequestDetail {
         this.editingCommentId.set(null);
         this.load(id);
       },
-      error: (err: unknown) => alert(extractError(err as never)),
+      error: (err: unknown) => this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }),
     });
   }
 
@@ -502,12 +507,13 @@ export class RequestDetail {
       next: () => {
         this.busy.set(false);
         after?.();
+        this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Изменения сохранены', life: 3000 });
         const id = this.request()?.id;
         if (id) this.load(id);
       },
       error: (err: unknown) => {
         this.busy.set(false);
-        alert(extractError(err as never));
+        this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 });
       },
     });
   }

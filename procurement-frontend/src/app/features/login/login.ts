@@ -5,11 +5,15 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { CardModule } from 'primeng/card';
 import { AuthService } from '../../core/auth/auth.service';
+import { MessageService } from 'primeng/api';
+import { ToastModule } from 'primeng/toast';
+import { extractError } from '../../shared/error';
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, ButtonModule, InputTextModule, CardModule],
+  imports: [FormsModule, ButtonModule, InputTextModule, CardModule, ToastModule],
   template: `
+    <p-toast />
     <div class="login-wrap">
       <p-card header="Заявки на закупку" subheader="Вход в систему">
         <div class="p-field">
@@ -59,6 +63,7 @@ import { AuthService } from '../../core/auth/auth.service';
 })
 export class Login {
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(MessageService);
   private readonly router = inject(Router);
 
   readonly userName = signal('');
@@ -72,13 +77,11 @@ export class Login {
     this.error.set(null);
     this.auth.login(this.userName(), this.password()).subscribe({
       next: () => this.router.navigate(['/requests/mine']),
-      error: (err) => {
+      error: (err: unknown) => {
         this.busy.set(false);
-        this.error.set(
-          err.status === 401
-            ? 'Неверный логин или пароль'
-            : 'Не удалось войти. Проверьте, что API доступен.',
-        );
+        const msg = (err as { status?: number })?.status === 401 ? 'Неверный логин или пароль' : extractError(err);
+        this.error.set(msg);
+        this.toast.add({ severity: 'error', summary: 'Ошибка входа', detail: msg, life: 6000 });
       },
     });
   }

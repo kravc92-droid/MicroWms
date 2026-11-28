@@ -7,15 +7,18 @@ import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { AdminService } from '../admin.service';
-import { extractError } from '../requests/request-form';
+import { extractError } from '../../shared/error';
+import { MessageService } from 'primeng/api';
+import { ToastModule } from 'primeng/toast';
 import { DepartmentDto, RoleDto, UserDto } from '../../core/models/api';
 import { Observable } from 'rxjs';
 
 @Component({
   selector: 'app-admin-users',
-  imports: [FormsModule, TableModule, ButtonModule, DialogModule, InputTextModule, SelectModule, MultiSelectModule],
+  imports: [ToastModule, FormsModule, TableModule, ButtonModule, DialogModule, InputTextModule, SelectModule, MultiSelectModule],
   template: `
     <h2>Пользователи</h2>
+    <p-toast />
     <p-button label="Добавить" icon="pi pi-plus" (onClick)="openCreate()" />
     <p-table [value]="users()" [loading]="loading()">
       <ng-template #header>
@@ -72,6 +75,7 @@ import { Observable } from 'rxjs';
 })
 export class AdminUsers {
   private readonly api = inject(AdminService);
+  private readonly toast = inject(MessageService);
 
   readonly users = signal<UserDto[]>([]);
   readonly deptOptions = signal<{ label: string; value: string }[]>([]);
@@ -154,7 +158,7 @@ export class AdminUsers {
         });
     call$.subscribe({
       next: () => { this.busy.set(false); this.dialog = false; this.reload(); },
-      error: (err: unknown) => { this.busy.set(false); alert(extractError(err as never)); },
+      error: (err: unknown) => { this.busy.set(false); this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }); },
     });
   }
 }
