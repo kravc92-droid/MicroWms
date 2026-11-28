@@ -10,6 +10,7 @@ public class PurchaseRequestConfiguration : IEntityTypeConfiguration<PurchaseReq
     public void Configure(EntityTypeBuilder<PurchaseRequest> builder)
     {
         builder.ToTable("purchase_requests");
+        builder.Property(r => r.Id).ValueGeneratedNever();
         builder.HasQueryFilter(r => !r.IsDeleted);
 
         builder.Property(r => r.Number).HasMaxLength(32).IsRequired();
@@ -51,6 +52,7 @@ public class PurchaseRequestItemConfiguration : IEntityTypeConfiguration<Purchas
     public void Configure(EntityTypeBuilder<PurchaseRequestItem> builder)
     {
         builder.ToTable("purchase_request_items");
+        builder.Property(i => i.Id).ValueGeneratedNever();
 
         builder.Property(i => i.Name).HasMaxLength(200).IsRequired();
         builder.Property(i => i.Code).HasMaxLength(64);
@@ -70,6 +72,7 @@ public class CommentConfiguration : IEntityTypeConfiguration<Comment>
     public void Configure(EntityTypeBuilder<Comment> builder)
     {
         builder.ToTable("comments");
+        builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Ignore("DomainEvents");
         builder.Property(c => c.Text).HasMaxLength(4000).IsRequired();
         builder.HasIndex(c => c.RequestId);
@@ -81,6 +84,7 @@ public class AttachmentConfiguration : IEntityTypeConfiguration<Attachment>
     public void Configure(EntityTypeBuilder<Attachment> builder)
     {
         builder.ToTable("attachments");
+        builder.Property(a => a.Id).ValueGeneratedNever();
         builder.Property(a => a.FileName).HasMaxLength(260).IsRequired();
         builder.Property(a => a.ContentType).HasMaxLength(128).IsRequired();
         builder.Property(a => a.StorageKey).HasMaxLength(512).IsRequired();
@@ -93,6 +97,7 @@ public class RequestEventConfiguration : IEntityTypeConfiguration<RequestEvent>
     public void Configure(EntityTypeBuilder<RequestEvent> builder)
     {
         builder.ToTable("request_events");
+        builder.Property(e => e.Id).ValueGeneratedNever();
         builder.Property(e => e.Payload).HasMaxLength(2000);
         builder.Property(e => e.EventType).HasConversion<string>().HasMaxLength(32);
         builder.HasIndex(e => e.RequestId);
@@ -104,6 +109,7 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
     public void Configure(EntityTypeBuilder<AuditLog> builder)
     {
         builder.ToTable("audit_logs");
+        builder.Property(a => a.Id).ValueGeneratedNever();
         builder.Property(a => a.EntityType).HasMaxLength(64).IsRequired();
         builder.Property(a => a.EntityId).HasMaxLength(64).IsRequired();
         builder.Property(a => a.Action).HasMaxLength(32).IsRequired();
@@ -119,6 +125,7 @@ public class DepartmentConfiguration : IEntityTypeConfiguration<Department>
     public void Configure(EntityTypeBuilder<Department> builder)
     {
         builder.ToTable("departments");
+        builder.Property(d => d.Id).ValueGeneratedNever();
         builder.HasQueryFilter(d => !d.IsDeleted);
         builder.Property(d => d.Name).HasMaxLength(200).IsRequired();
         builder.HasIndex(d => d.Name).IsUnique();
