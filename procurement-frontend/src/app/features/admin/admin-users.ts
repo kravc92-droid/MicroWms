@@ -2,15 +2,17 @@ import { Component, inject, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../admin.service';
+import { AdminNav } from './admin-nav';
 import { extractError } from '../../shared/error';
 import { ToastService, Toasts } from '../../shared/toast';
 import { DepartmentDto, RoleDto, UserDto } from '../../core/models/api';
 
 @Component({
   selector: 'app-admin-users',
-  imports: [Toasts, FormsModule],
+  imports: [Toasts, AdminNav, FormsModule],
   template: `
     <app-toasts />
+    <app-admin-nav />
     <div class="page-head">
       <h2>Пользователи</h2>
       <button class="btn" (click)="openCreate()">+ Добавить</button>
@@ -66,7 +68,7 @@ import { DepartmentDto, RoleDto, UserDto } from '../../core/models/api';
             <div class="field-label">Роли</div>
             <div class="roles">
               @for (r of roleOptions(); track r) {
-                <label class="checkbox">
+                <label class="check-row">
                   <input type="checkbox" [checked]="roles.includes(r)" (change)="toggleRole(r, $any($event.target).checked)" />
                   {{ r }}
                 </label>
@@ -86,7 +88,7 @@ import { DepartmentDto, RoleDto, UserDto } from '../../core/models/api';
       .page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
       .field-label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
       .roles { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-      .checkbox { display: inline-flex; gap: 0.35rem; align-items: center; }
+      .check-row { display: inline-flex; gap: 0.35rem; align-items: center; }
     `,
   ],
 })

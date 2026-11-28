@@ -1,15 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { AdminService } from '../admin.service';
+import { AdminNav } from './admin-nav';
 import { extractError } from '../../shared/error';
 import { ToastService, Toasts } from '../../shared/toast';
 import { AuditEntryDto } from '../../core/models/api';
 
 @Component({
   selector: 'app-admin-audit',
-  imports: [DatePipe, Toasts],
+  imports: [DatePipe, Toasts, AdminNav],
   template: `
     <app-toasts />
+    <app-admin-nav />
     <div class="page-head">
       <h2>Аудит</h2>
       <button class="btn secondary small" [disabled]="loading()" (click)="reload()">Обновить</button>

@@ -248,4 +248,15 @@ table.data tbody tr:hover { background: #f8fafc; }
   height: 1rem;
   accent-color: var(--primary);
   cursor: pointer;
+  flex: none;
 }
+
+.check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+dialog, .dialog { max-height: 85vh; overflow-y: auto; }
+table.data td, table.data th { overflow-wrap: anywhere; }

@@ -29,7 +29,7 @@ type ChipKey = 'new' | 'mine' | 'awaiting' | 'overdue' | 'all';
           <p class="muted">Новые заявки появляются здесь сразу после отправки инициатором</p>
         }
       </div>
-      @if (mode() === 'mine' && auth.has(Permissions.RequestsCreate)) {
+      @if (auth.has(Permissions.RequestsCreate)) {
         <a routerLink="/requests/new" class="btn">+ Новая заявка</a>
       }
     </div>
@@ -136,7 +136,7 @@ type ChipKey = 'new' | 'mine' | 'awaiting' | 'overdue' | 'all';
     `
       .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
       .filters { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-      .title-cell { max-width: 22rem; }
+      .title-cell { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .dl.red { color: var(--danger); font-weight: 600; }
       .dl.amber { color: var(--warn); }
       .dl.muted { color: var(--muted); }
