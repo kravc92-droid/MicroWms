@@ -15,14 +15,18 @@ import {
   priorityLabels,
   prioritySeverity,
 } from '../../shared/labels';
+import { extractError } from '../../shared/error';
+import { MessageService } from 'primeng/api';
+import { ToastModule } from 'primeng/toast';
 
 const statusOptions = Object.entries(requestStatusLabels).map(([value, label]) => ({ label, value }));
 const priorityOptions = Object.entries(priorityLabels).map(([value, label]) => ({ label, value }));
 
 @Component({
   selector: 'app-request-list',
-  imports: [DatePipe, FormsModule, TableModule, TagModule, ButtonModule, SelectModule, InputTextModule, RouterLink],
+  imports: [DatePipe, ToastModule, FormsModule, TableModule, TagModule, ButtonModule, SelectModule, InputTextModule, RouterLink],
   template: `
+    <p-toast />
     <h2>{{ title() }}</h2>
     <div class="filters">
       <input
@@ -99,6 +103,7 @@ const priorityOptions = Object.entries(priorityLabels).map(([value, label]) => (
 })
 export class RequestList {
   private readonly api = inject(RequestsService);
+  private readonly toast = inject(MessageService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -165,7 +170,10 @@ export class RequestList {
         this.total.set(res.total ?? 0);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err: unknown) => {
+        this.loading.set(false);
+        this.toast.add({ severity: 'error', summary: 'Ошибка загрузки', detail: extractError(err), life: 6000 });
+      },
     });
   }
 

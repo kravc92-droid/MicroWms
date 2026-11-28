@@ -12,6 +12,9 @@ import { CardModule } from 'primeng/card';
 import { RequestsService } from '../requests.service';
 import { RequestDetail, RequestPriority } from '../../core/models/api';
 import { priorityLabels } from '../../shared/labels';
+import { extractError } from '../../shared/error';
+import { MessageService } from 'primeng/api';
+import { ToastModule } from 'primeng/toast';
 
 const priorityOptions = Object.entries(priorityLabels).map(([value, label]) => ({ label, value }));
 
@@ -34,6 +37,7 @@ function formatDate(d: Date): string {
   selector: 'app-request-form',
   imports: [
     FormsModule,
+    ToastModule,
     ButtonModule,
     InputTextModule,
     InputNumberModule,
@@ -43,6 +47,7 @@ function formatDate(d: Date): string {
     CardModule,
   ],
   template: `
+    <p-toast />
     <h2>{{ isEdit ? 'Редактирование заявки' : 'Новая заявка' }}</h2>
     <p-card>
       <div class="grid">
@@ -126,6 +131,7 @@ function formatDate(d: Date): string {
 })
 export class RequestForm {
   private readonly api = inject(RequestsService);
+  private readonly toast = inject(MessageService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -212,6 +218,7 @@ export class RequestForm {
           this.isEdit
             ? this.requestId
             : (res as { id: string })?.id;
+        this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Заявка сохранена', life: 3000 });
         this.router.navigate(['/requests', id]);
       },
       error: (err: unknown) => {
@@ -226,13 +233,3 @@ export class RequestForm {
   }
 }
 
-export function extractError(err: { error?: { detail?: string; title?: string; errors?: Record<string, string[]> } }): string {
-  const detail = err?.error?.detail;
-  if (detail) return detail;
-  const errors = err?.error?.errors;
-  if (errors) {
-    const first = Object.values(errors)[0];
-    if (first && first[0]) return first[0];
-  }
-  return err?.error?.title ?? 'Не удалось выполнить операцию';
-}

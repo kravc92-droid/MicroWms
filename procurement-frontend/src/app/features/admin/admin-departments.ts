@@ -4,14 +4,17 @@ import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { AdminService } from '../admin.service';
-import { extractError } from '../requests/request-form';
+import { extractError } from '../../shared/error';
+import { MessageService } from 'primeng/api';
+import { ToastModule } from 'primeng/toast';
 import { DepartmentDto } from '../../core/models/api';
 
 @Component({
   selector: 'app-admin-departments',
-  imports: [FormsModule, TableModule, ButtonModule, InputTextModule],
+  imports: [ToastModule, FormsModule, TableModule, ButtonModule, InputTextModule],
   template: `
     <h2>Подразделения</h2>
+    <p-toast />
     <div class="add">
       <input pInputText placeholder="Название" [(ngModel)]="newName" (keyup.enter)="create()" />
       <p-button label="Добавить" [loading]="busy()" (onClick)="create()" />
@@ -47,6 +50,7 @@ import { DepartmentDto } from '../../core/models/api';
 })
 export class AdminDepartments {
   private readonly api = inject(AdminService);
+  private readonly toast = inject(MessageService);
 
   readonly items = signal<DepartmentDto[]>([]);
   readonly loading = signal(false);
@@ -72,8 +76,8 @@ export class AdminDepartments {
     if (!this.newName.trim() || this.busy()) return;
     this.busy.set(true);
     this.api.createDepartment(this.newName.trim()).subscribe({
-      next: () => { this.busy.set(false); this.newName = ''; this.reload(); },
-      error: (err: unknown) => { this.busy.set(false); alert(extractError(err as never)); },
+      next: () => { this.busy.set(false); this.newName = ''; this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Подразделение добавлено', life: 3000 }); this.reload(); },
+      error: (err: unknown) => { this.busy.set(false); this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }); },
     });
   }
 
@@ -85,8 +89,8 @@ export class AdminDepartments {
   confirmRename(): void {
     if (!this.renaming || !this.renameValue.trim()) return;
     this.api.renameDepartment(this.renaming, this.renameValue.trim()).subscribe({
-      next: () => { this.renaming = null; this.reload(); },
-      error: (err: unknown) => alert(extractError(err as never)),
+      next: () => { this.renaming = null; this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Сохранено', life: 3000 }); this.reload(); },
+      error: (err: unknown) => this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }),
     });
   }
 }

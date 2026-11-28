@@ -4,15 +4,18 @@ import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { AdminService } from '../admin.service';
-import { extractError } from '../requests/request-form';
+import { extractError } from '../../shared/error';
+import { MessageService } from 'primeng/api';
+import { ToastModule } from 'primeng/toast';
 import { RoleDto } from '../../core/models/api';
 import { AllPermissions } from '../../core/permissions';
 
 @Component({
   selector: 'app-admin-roles',
-  imports: [FormsModule, TableModule, ButtonModule, CheckboxModule],
+  imports: [ToastModule, FormsModule, TableModule, ButtonModule, CheckboxModule],
   template: `
     <h2>Роли</h2>
+    <p-toast />
     <p-table [value]="items()" [loading]="loading()">
       <ng-template #header>
         <tr>
@@ -49,6 +52,7 @@ import { AllPermissions } from '../../core/permissions';
 })
 export class AdminRoles {
   private readonly api = inject(AdminService);
+  private readonly toast = inject(MessageService);
 
   readonly AllPermissions = AllPermissions;
   readonly items = signal<RoleDto[]>([]);
@@ -82,8 +86,8 @@ export class AdminRoles {
     const selected = AllPermissions.filter((p) => draft[p.key]).map((p) => p.key);
     this.busy.set(true);
     this.api.setRolePermissions(role.name, selected).subscribe({
-      next: () => { this.busy.set(false); this.reload(); },
-      error: (err: unknown) => { this.busy.set(false); alert(extractError(err as never)); },
+      next: () => { this.busy.set(false); this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Разрешения сохранены', life: 3000 }); this.reload(); },
+      error: (err: unknown) => { this.busy.set(false); this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }); },
     });
   }
 }
