@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<ProcurementDbContext>());
         services.AddScoped<AuditSaveChangesInterceptor>();
         services.AddScoped<IRequestNumberGenerator, RequestNumberGenerator>();
+        services.AddTransient<DbInitializer>();
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
