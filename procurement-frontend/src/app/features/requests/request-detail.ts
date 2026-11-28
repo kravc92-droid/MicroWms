@@ -1,366 +1,417 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, computed } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { TableModule } from 'primeng/table';
-import { TagModule } from 'primeng/tag';
-import { ButtonModule } from 'primeng/button';
-import { DialogModule } from 'primeng/dialog';
-import { InputTextModule } from 'primeng/inputtext';
-import { TextareaModule } from 'primeng/textarea';
-import { DatePickerModule } from 'primeng/datepicker';
-import { CardModule } from 'primeng/card';
+import { Observable } from 'rxjs';
 import { RequestsService } from '../requests.service';
 import { extractError } from '../../shared/error';
-import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
+import { ToastService } from '../../shared/toast';
 import { AuthService } from '../../core/auth/auth.service';
 import { Permissions } from '../../core/permissions';
 import {
-  HistoryEventDto,
-  ItemStatus,
+  ItemDto,
   RequestDetail as RequestDetailModel,
   RequestStatus,
 } from '../../core/models/api';
 import {
   requestStatusLabels,
-  requestStatusSeverity,
+  requestStatusClass,
   itemStatusLabels,
-  itemStatusSeverity,
+  itemStatusClass,
   priorityLabels,
-  prioritySeverity,
+  priorityClass,
   eventTypeLabels,
-  eventTypeSeverity,
+  deadlineText,
 } from '../../shared/labels';
 
-function toIsoDate(d: Date | null): string | null {
-  if (!d) return null;
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+function toIsoDate(value: string): string | null {
+  return value ? value.split('T')[0] : null;
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (!parts[0]) return '?';
+  const first = parts[0][0] ?? '';
+  const second = parts[1]?.[0] ?? '';
+  return (first + second).toUpperCase();
 }
 
 @Component({
   selector: 'app-request-detail',
-  imports: [
-    FormsModule,
-    ToastModule,
-    DatePipe,
-    RouterLink,
-    TableModule,
-    TagModule,
-    ButtonModule,
-    DialogModule,
-    InputTextModule,
-    TextareaModule,
-    DatePickerModule,
-    CardModule,
-  ],
+  imports: [FormsModule, DatePipe, RouterLink],
   template: `
-    <p-toast />
     @if (request(); as r) {
-      <div class="header">
-        <h2>
-          <a routerLink="/requests/mine">←</a>
-          {{ r.number }} — {{ r.title }}
-        </h2>
-        <div class="badges">
-          <p-tag [value]="statusLabel(r.status)" [severity]="statusSeverity(r.status)" />
-          <p-tag [value]="priorityLabel(r.priority)" [severity]="prioritySeverity(r.priority)" />
-        </div>
-      </div>
+      <a routerLink="/requests/mine" class="back-link">← К списку</a>
 
-      @if (r.cancellationReason) {
-        <p class="cancel-reason">Причина отмены: {{ r.cancellationReason }}</p>
-      }
-
-      <div class="actions">
-        @if (canEdit(r)) {
-          <p-button label="Редактировать" [routerLink]="['/requests', r.id, 'edit']" />
-        }
-        @if (canSubmit(r)) {
-          <p-button label="Отправить" severity="success" [loading]="busy()" (onClick)="submit()" />
-        }
-        @if (canApprove(r)) {
-          <p-button label="Согласовать" severity="success" [loading]="busy()" (onClick)="approve()" />
-          <p-button label="Отклонить" severity="warn" [loading]="busy()" (onClick)="rejectDialog = true" />
-        }
-        @if (canTake(r)) {
-          <p-button label="Взять в работу" severity="info" [loading]="busy()" (onClick)="takeInWork()" />
-        }
-        @if (canCancel(r)) {
-          <p-button label="Отменить заявку" severity="danger" (onClick)="cancelRequestDialog = true" />
-        }
-      </div>
-
-      <p-card header="Позиции">
-        <p-table [value]="r.items" dataKey="id">
-          <ng-template #header>
-            <tr>
-              <th>Наименование</th>
-              <th>Код</th>
-              <th>Кол-во</th>
-              <th>Ед.</th>
-              <th>Статус</th>
-              <th>Поставщик</th>
-              <th>Поставка к</th>
-              <th>Действия</th>
-            </tr>
-          </ng-template>
-          <ng-template #body let-item>
-            <tr>
-              <td>{{ item.name }}</td>
-              <td>{{ item.code }}</td>
-              <td>{{ item.quantity }}</td>
-              <td>{{ item.unit }}</td>
-              <td><p-tag [value]="itemStatusLabel(item.status)" [severity]="itemStatusSeverity(item.status)" /></td>
-              <td>{{ item.supplier }}@if (item.supplierOrderNo) {<span> ({{ item.supplierOrderNo }})</span>}</td>
-              <td>{{ item.expectedDeliveryDate | date: 'dd.MM.yyyy' }}</td>
-              <td class="item-actions">
-                @if (auth.has(Permissions.PurchasingMarkOrdered) && item.status === 'New' && r.status !== 'Draft') {
-                  <p-button label="Заказать" size="small" (onClick)="openOrderDialog(item.id)" />
-                }
-                @if (auth.has(Permissions.PurchasingMarkDelivered) && item.status === 'Ordered') {
-                  <p-button label="Поставлено" size="small" severity="success" [loading]="busy()" (onClick)="deliver(item.id)" />
-                }
-                @if (auth.has(Permissions.PurchasingCancelItem) && (item.status === 'New' || item.status === 'Ordered') && r.status !== 'Draft') {
-                  <p-button label="Отменить" size="small" severity="danger" [text]="true" (onClick)="openCancelItemDialog(item.id)" />
-                }
-              </td>
-            </tr>
-          </ng-template>
-        </p-table>
-      </p-card>
-
-      <p-card header="Комментарии">
-        @for (c of r.comments; track c.id) {
-          <div class="comment">
-            <span class="meta">{{ c.createdAtUtc | date: 'dd.MM.yyyy HH:mm' : 'UTC' }} @if (c.editedAtUtc) {<i>изменён</i>}</span>
-            @if (editingCommentId() === c.id) {
-              <input pInputText [(ngModel)]="editingCommentText" (keyup.enter)="saveComment(c.id)" />
-              <p-button label="OK" size="small" (onClick)="saveComment(c.id)" />
-              <p-button label="Отмена" size="small" [text]="true" severity="secondary" (onClick)="editingCommentId.set(null)" />
-            } @else {
-              <span>{{ c.text }}</span>
-              @if (meId() === c.authorId) {
-                <p-button icon="pi pi-pencil" size="small" [text]="true" severity="secondary" (onClick)="startEditComment(c.id, c.text)" />
+      <div class="detail-head card">
+        <div class="head-row">
+          <div class="head-title">
+            <div class="head-tags">
+              <span class="number">{{ r.number }}</span>
+              <span class="tag" [class]="statusClass(r.status)">{{ statusLabel(r.status) }}</span>
+              <span class="tag" [class]="priorityClass(r.priority)">{{ priorityLabels[r.priority] ?? r.priority }}</span>
+            </div>
+            <h2>{{ r.title }}</h2>
+            <div class="meta">
+              <span>Инициатор: {{ r.createdByName ?? '—' }}</span>
+              <span>·</span>
+              <span>Создана {{ r.createdAtUtc | date: 'dd.MM.yyyy HH:mm' : 'UTC' }}</span>
+              <span>·</span>
+              <span [class]="'dl ' + deadline(r.requiredByDate).cls">Нужно к {{ deadline(r.requiredByDate).text }}</span>
+              @if (r.assignedBuyerName) {
+                <span>·</span>
+                <span>Ответственный: {{ r.assignedBuyerName }}@if (isMe(r.assignedBuyerId)) {<b> (вы)</b>}</span>
               }
+            </div>
+          </div>
+          <div class="head-actions">
+            @if (canEdit(r)) {
+              <a class="btn secondary" [routerLink]="['/requests', r.id, 'edit']">Редактировать</a>
+            }
+            @if (canSubmit(r)) {
+              <button class="btn success" [disabled]="busy()" (click)="submit()">Отправить</button>
+            }
+            @if (canApprove(r)) {
+              <button class="btn success" [disabled]="busy()" (click)="approve()">Согласовать</button>
+              <button class="btn secondary" [disabled]="busy()" (click)="rejectDialog = true">Отклонить</button>
+            }
+            @if (canTake(r)) {
+              <button class="btn" [disabled]="busy()" (click)="takeInWork()">
+                {{ r.assignedBuyerId ? 'Перехватить' : 'Взять в работу' }}
+              </button>
+            }
+            @if (canCancel(r)) {
+              <button class="btn danger ghost" (click)="cancelRequestDialog = true">Отменить заявку</button>
             }
           </div>
-        } @empty {
-          <p>Комментариев пока нет.</p>
+        </div>
+        @if (r.cancellationReason) {
+          <p class="cancel-reason">Причина отмены: {{ r.cancellationReason }}</p>
         }
-        @if (auth.has(Permissions.CommentsAdd)) {
-          <div class="add-comment">
-            <textarea pTextarea [(ngModel)]="newComment" placeholder="Новый комментарий" rows="2"></textarea>
-            <p-button label="Отправить" size="small" [loading]="busy()" (onClick)="addComment()" />
+      </div>
+
+      <div class="detail-grid">
+        <div class="detail-main">
+          <div class="card">
+            <h3>Позиции ({{ orderableCount(r) }} из {{ r.items.length }} не заказаны)</h3>
+            @for (item of r.items; track item.id) {
+              <div class="item-row">
+                @if (showCheckbox(r, item)) {
+                  <input
+                    type="checkbox"
+                    [checked]="selected().has(item.id)"
+                    (change)="toggleItem(item.id, $any($event.target).checked)"
+                  />
+                }
+                <div class="item-info">
+                  <div class="item-name">
+                    {{ item.name }}
+                    @if (item.url) {
+                      <a [href]="item.url" target="_blank" rel="noopener" class="item-link">ссылка ↗</a>
+                    }
+                  </div>
+                  <div class="muted">
+                    {{ item.quantity }} {{ item.unit }}
+                    @if (item.code) { · код: {{ item.code }} }
+                    @if (item.note) { · {{ item.note }} }
+                  </div>
+                  @if (item.supplier) {
+                    <div class="muted">
+                      {{ item.supplier }}
+                      @if (item.supplierOrderNo) { · № {{ item.supplierOrderNo }} }
+                      @if (item.expectedDeliveryDate) { · ожидается {{ item.expectedDeliveryDate | date: 'dd.MM.yyyy' }} }
+                    </div>
+                  }
+                </div>
+                <div class="item-side">
+                  <span class="tag" [class]="itemClass(item.status)">{{ itemStatusLabel(item.status) }}</span>
+                  @if (auth.has(Permissions.PurchasingMarkDelivered) && item.status === 'Ordered') {
+                    <button class="btn small success" [disabled]="busy()" (click)="deliver(item.id)">Поставлено</button>
+                  }
+                  @if (auth.has(Permissions.PurchasingCancelItem) && (item.status === 'New' || item.status === 'Ordered') && r.status !== 'Draft') {
+                    <button class="btn ghost small danger-text" (click)="openCancelItemDialog(item.id)">Отменить</button>
+                  }
+                </div>
+              </div>
+            } @empty {
+              <p class="muted">Позиций нет.</p>
+            }
+          </div>
+
+          <div class="card">
+            <h3>Комментарии</h3>
+            @for (c of r.comments; track c.id) {
+              <div class="comment-row">
+                <span class="avatar">{{ initialsOf(authorName(r, c.authorId)) }}</span>
+                <div class="comment-body">
+                  <div class="comment-meta">
+                    <b>{{ authorName(r, c.authorId) }}</b>
+                    <span class="muted">{{ c.createdAtUtc | date: 'dd.MM.yyyy HH:mm' : 'UTC' }}</span>
+                    @if (c.editedAtUtc) {<span class="muted">изменён</span>}
+                    @if (isMe(c.authorId) && editingCommentId() !== c.id) {
+                      <button class="btn link small" (click)="startEditComment(c.id, c.text)">Изменить</button>
+                    }
+                  </div>
+                  @if (editingCommentId() === c.id) {
+                    <div class="comment-edit">
+                      <input type="text" [(ngModel)]="editingCommentText" (keyup.enter)="saveComment(c.id)" />
+                      <button class="btn small" [disabled]="busy()" (click)="saveComment(c.id)">OK</button>
+                      <button class="btn secondary small" (click)="editingCommentId.set(null)">Отмена</button>
+                    </div>
+                  } @else {
+                    <div>{{ c.text }}</div>
+                  }
+                </div>
+              </div>
+            } @empty {
+              <p class="muted">Комментариев пока нет.</p>
+            }
+            @if (auth.has(Permissions.CommentsAdd)) {
+              <div class="add-comment">
+                <textarea rows="2" [(ngModel)]="newComment" placeholder="Новый комментарий…"></textarea>
+                <button class="btn" [disabled]="busy() || !newComment.trim()" (click)="addComment()">Отправить</button>
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (showBulkPanel(r)) {
+          <div class="card side-panel">
+            <h3>Отметить заказанными</h3>
+            <p class="muted">Отмечено: {{ selected().size }} из {{ orderableCount(r) }}</p>
+            @if (selected().size > 0) {
+              <button class="btn link small" (click)="clearSelection()">Снять выделение</button>
+            }
+            <label class="field">
+              Поставщик *
+              <input type="text" [(ngModel)]="bulkSupplier" placeholder="Например: Ozon" />
+            </label>
+            <label class="field">
+              № заказа
+              <input type="text" [(ngModel)]="bulkOrderNo" />
+            </label>
+            <label class="field">
+              Ожидаемая поставка
+              <input type="date" [(ngModel)]="bulkDate" />
+            </label>
+            <button
+              class="btn full"
+              [disabled]="busy() || selected().size === 0 || !bulkSupplier.trim()"
+              (click)="orderSelected()"
+            >
+              {{ busy() ? '…' : 'Заказать (' + selected().size + ')' }}
+            </button>
           </div>
         }
-      </p-card>
 
-      <p-card header="История">
-        <ul class="history">
-          @for (e of r.events; track e.id) {
-            <li>
-              <p-tag [value]="eventLabel(e)" [severity]="eventSeverity(e)" />
-              <span class="meta">{{ e.createdAtUtc | date: 'dd.MM.yyyy HH:mm' : 'UTC' }}</span>
-              @if (payloadText(e)) {
-                <span class="payload">{{ payloadText(e) }}</span>
-              }
-            </li>
-          } @empty {
-            <li>Событий нет.</li>
-          }
-        </ul>
-      </p-card>
+        <div class="card side-panel">
+          <h3>История</h3>
+          <ul class="history-list">
+            @for (e of r.events; track e.id) {
+              <li>
+                <div class="history-dot"></div>
+                <div>
+                  <div>{{ eventLabel(e.eventType) }}</div>
+                  <div class="muted">
+                    {{ e.createdAtUtc | date: 'dd.MM.yyyy HH:mm' : 'UTC' }}
+                    @if (payloadText(e)) { · {{ payloadText(e) }} }
+                  </div>
+                </div>
+              </li>
+            } @empty {
+              <li class="muted">Событий нет.</li>
+            }
+          </ul>
+        </div>
+      </div>
     } @else {
-      <p>Загрузка…</p>
+      <p class="muted">Загрузка…</p>
     }
 
-    <p-dialog header="Заказ позиции" [(visible)]="orderDialog" [modal]="true" [style]="{ width: '26rem' }">
-      <div class="dialog-form">
-        <label>Поставщик *</label>
-        <input pInputText [(ngModel)]="orderSupplier" />
-        <label>Номер заказа у поставщика</label>
-        <input pInputText [(ngModel)]="orderNo" />
-        <label>Ожидаемая поставка</label>
-        <p-datepicker [(ngModel)]="orderDate" [dateFormat]="'dd.mm.yy'" [showIcon]="true" />
+    @if (rejectDialog) {
+      <div class="overlay" (click)="rejectDialog = false">
+        <div class="dialog" (click)="$event.stopPropagation()">
+          <h3>Отклонение заявки</h3>
+          <div class="dialog-body">
+            <label class="field">Причина *<textarea rows="3" [(ngModel)]="rejectReason"></textarea></label>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn secondary" (click)="rejectDialog = false">Отмена</button>
+            <button class="btn" [disabled]="busy() || !rejectReason.trim()" (click)="confirmReject()">Отклонить</button>
+          </div>
+        </div>
       </div>
-      <ng-template #footer>
-        <p-button label="Отмена" [text]="true" severity="secondary" (onClick)="orderDialog = false" />
-        <p-button label="Заказать" [loading]="busy()" (onClick)="confirmOrder()" />
-      </ng-template>
-    </p-dialog>
+    }
 
-    <p-dialog header="Отмена заявки" [(visible)]="cancelRequestDialog" [modal]="true" [style]="{ width: '26rem' }">
-      <div class="dialog-form">
-        <label>Причина *</label>
-        <textarea pTextarea rows="3" [(ngModel)]="cancelReason"></textarea>
+    @if (cancelRequestDialog) {
+      <div class="overlay" (click)="cancelRequestDialog = false">
+        <div class="dialog" (click)="$event.stopPropagation()">
+          <h3>Отмена заявки</h3>
+          <div class="dialog-body">
+            <label class="field">Причина *<textarea rows="3" [(ngModel)]="cancelReason"></textarea></label>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn secondary" (click)="cancelRequestDialog = false">Назад</button>
+            <button class="btn danger" [disabled]="busy() || !cancelReason.trim()" (click)="confirmCancelRequest()">Отменить заявку</button>
+          </div>
+        </div>
       </div>
-      <ng-template #footer>
-        <p-button label="Отмена" [text]="true" severity="secondary" (onClick)="cancelRequestDialog = false" />
-        <p-button label="Отменить заявку" severity="danger" [loading]="busy()" (onClick)="confirmCancelRequest()" />
-      </ng-template>
-    </p-dialog>
+    }
 
-    <p-dialog header="Отклонение заявки" [(visible)]="rejectDialog" [modal]="true" [style]="{ width: '26rem' }">
-      <div class="dialog-form">
-        <label>Причина *</label>
-        <textarea pTextarea rows="3" [(ngModel)]="rejectReason"></textarea>
+    @if (cancelItemDialog) {
+      <div class="overlay" (click)="cancelItemDialog = false">
+        <div class="dialog" (click)="$event.stopPropagation()">
+          <h3>Отмена позиции</h3>
+          <div class="dialog-body">
+            <label class="field">Причина *<textarea rows="3" [(ngModel)]="cancelItemReason"></textarea></label>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn secondary" (click)="cancelItemDialog = false">Назад</button>
+            <button class="btn danger" [disabled]="busy() || !cancelItemReason.trim()" (click)="confirmCancelItem()">Отменить позицию</button>
+          </div>
+        </div>
       </div>
-      <ng-template #footer>
-        <p-button label="Отмена" [text]="true" severity="secondary" (onClick)="rejectDialog = false" />
-        <p-button label="Отклонить" severity="warn" [loading]="busy()" (onClick)="confirmReject()" />
-      </ng-template>
-    </p-dialog>
-
-    <p-dialog header="Отмена позиции" [(visible)]="cancelItemDialog" [modal]="true" [style]="{ width: '26rem' }">
-      <div class="dialog-form">
-        <label>Причина *</label>
-        <textarea pTextarea rows="3" [(ngModel)]="cancelItemReason"></textarea>
-      </div>
-      <ng-template #footer>
-        <p-button label="Назад" [text]="true" severity="secondary" (onClick)="cancelItemDialog = false" />
-        <p-button label="Отменить позицию" severity="danger" [loading]="busy()" (onClick)="confirmCancelItem()" />
-      </ng-template>
-    </p-dialog>
+    }
   `,
   styles: [
     `
-      .header {
+      .back-link { display: inline-block; margin-bottom: 0.75rem; }
+      .head-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+      .head-tags { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.35rem; }
+      .head-tags .number { font-weight: 700; color: var(--muted); letter-spacing: 0.02em; }
+      .meta { display: flex; gap: 0.4rem; flex-wrap: wrap; color: var(--muted); font-size: 0.85rem; margin-top: 0.35rem; }
+      .head-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; }
+      .cancel-reason { color: var(--danger); margin: 0.75rem 0 0; }
+      .detail-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 18rem;
+        gap: 1rem;
+        align-items: start;
+      }
+      .detail-main { min-width: 0; }
+      .side-panel { position: sticky; top: 4.5rem; }
+      .side-panel .field { margin-top: 0.5rem; }
+      .btn.full { width: 100%; justify-content: center; margin-top: 0.75rem; }
+      .item-row {
         display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-      }
-      .badges {
-        display: flex;
-        gap: 0.5rem;
-      }
-      .actions {
-        display: flex;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-        margin: 0.75rem 0 1rem;
-      }
-      .item-actions {
-        display: flex;
-        gap: 0.25rem;
-        flex-wrap: wrap;
-      }
-      .cancel-reason {
-        color: var(--p-red-500);
-      }
-      .comment {
-        display: flex;
-        gap: 0.5rem;
-        align-items: baseline;
-        margin-bottom: 0.5rem;
-        flex-wrap: wrap;
-      }
-      .meta {
-        color: var(--p-text-muted-color);
-        font-size: 0.85rem;
-      }
-      .add-comment {
-        display: flex;
-        gap: 0.5rem;
-        margin-top: 0.75rem;
+        gap: 0.75rem;
         align-items: flex-start;
+        padding: 0.6rem 0;
+        border-bottom: 1px solid var(--border);
       }
-      .add-comment textarea {
-        flex: 1;
+      .item-row:last-of-type { border-bottom: none; }
+      .item-row input[type='checkbox'] { margin-top: 0.3rem; width: 1rem; height: 1rem; }
+      .item-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+      .item-name { font-weight: 600; }
+      .item-link { font-weight: 400; font-size: 0.85rem; margin-left: 0.35rem; }
+      .item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
+      .danger-text { color: var(--danger); }
+      .btn.ghost.danger-text:hover { background: var(--danger-soft); }
+      .comment-row { display: flex; gap: 0.6rem; margin-bottom: 0.85rem; }
+      .avatar {
+        flex: none;
+        width: 2rem; height: 2rem;
+        border-radius: 50%;
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-size: 0.75rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
-      .history {
-        list-style: none;
-        padding: 0;
+      .comment-body { min-width: 0; flex: 1; }
+      .comment-meta { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.85rem; margin-bottom: 0.15rem; }
+      .comment-edit { display: flex; gap: 0.4rem; }
+      .comment-edit input { flex: 1; }
+      .add-comment { display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: flex-start; }
+      .add-comment textarea { flex: 1; }
+      .history-list { list-style: none; margin: 0; padding: 0; }
+      .history-list li {
         display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-      }
-      .history li {
-        display: flex;
-        gap: 0.5rem;
-        align-items: baseline;
-        flex-wrap: wrap;
-      }
-      .payload {
-        color: var(--p-text-muted-color);
+        gap: 0.6rem;
+        padding: 0.45rem 0;
+        border-bottom: 1px dashed var(--border);
         font-size: 0.85rem;
       }
-      .dialog-form {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
+      .history-list li:last-child { border-bottom: none; }
+      .history-dot {
+        flex: none;
+        width: 0.5rem; height: 0.5rem;
+        border-radius: 50%;
+        background: var(--primary);
+        margin-top: 0.35rem;
+      }
+      .dl.red { color: var(--danger); font-weight: 600; }
+      .dl.amber { color: var(--warn); }
+      .dl.muted { color: var(--muted); }
+      @media (max-width: 900px) {
+        .detail-grid { grid-template-columns: 1fr; }
+        .side-panel { position: static; }
       }
     `,
   ],
 })
 export class RequestDetail {
   protected readonly auth = inject(AuthService);
-  private readonly toast = inject(MessageService);
+  private readonly toast = inject(ToastService);
   protected readonly Permissions = Permissions;
   private readonly api = inject(RequestsService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
+  protected readonly priorityLabels = priorityLabels;
   readonly request = signal<RequestDetailModel | null>(null);
   readonly busy = signal(false);
+  readonly selected = signal<Set<string>>(new Set());
+
   readonly editingCommentId = signal<string | null>(null);
   editingCommentText = '';
   newComment = '';
 
-  orderDialog = false;
-  orderItemId: string | null = null;
-  orderSupplier = '';
-  orderNo = '';
-  orderDate: Date | null = null;
+  rejectDialog = false;
+  rejectReason = '';
 
   cancelRequestDialog = false;
   cancelReason = '';
-
-  rejectDialog = false;
-  rejectReason = '';
 
   cancelItemDialog = false;
   cancelItemId: string | null = null;
   cancelItemReason = '';
 
-  readonly meId = signal<string | null>(null);
+  bulkSupplier = '';
+  bulkOrderNo = '';
+  bulkDate = '';
 
   constructor() {
     const id = this.route.snapshot.paramMap.get('id')!;
     this.load(id);
-    this.auth.whoAmI().subscribe({
-      next: (me) => this.meId.set(me?.id ?? null),
-      error: () => this.meId.set(null),
-    });
   }
 
   load(id: string): void {
     this.api.byId(id).subscribe({
-      next: (r) => this.request.set(r),
+      next: (r) => {
+        this.request.set(r);
+        this.selected.set(new Set());
+      },
       error: () => void this.router.navigate(['/requests/mine']),
     });
+  }
+
+  isMe(userId?: string | null): boolean {
+    return !!userId && userId === this.auth.meId();
   }
 
   canEdit(r: RequestDetailModel): boolean {
     if (r.status !== 'Draft') return false;
     return (
       this.auth.has(Permissions.RequestsEditAll) ||
-      (this.auth.has(Permissions.RequestsEditOwn) && r.createdById === this.meId())
+      (this.auth.has(Permissions.RequestsEditOwn) && r.createdById === this.auth.meId())
     );
   }
 
   canSubmit(r: RequestDetailModel): boolean {
-    if (r.status !== 'Draft') return false;
-    return (
-      this.auth.has(Permissions.RequestsEditAll) ||
-      (this.auth.has(Permissions.RequestsEditOwn) && r.createdById === this.meId())
-    );
+    return this.canEdit(r);
   }
 
   canApprove(r: RequestDetailModel): boolean {
@@ -370,11 +421,8 @@ export class RequestDetail {
   canTake(r: RequestDetailModel): boolean {
     const s = r.status;
     const allowed =
-      s === 'Approved' ||
-      s === 'PartiallyOrdered' ||
-      s === 'Ordered' ||
-      s === 'PartiallyDelivered';
-    return allowed && this.auth.has(Permissions.PurchasingTake);
+      s === 'Approved' || s === 'PartiallyOrdered' || s === 'Ordered' || s === 'PartiallyDelivered';
+    return allowed && this.auth.has(Permissions.PurchasingTake) && !this.isMe(r.assignedBuyerId);
   }
 
   canCancel(r: RequestDetailModel): boolean {
@@ -382,75 +430,131 @@ export class RequestDetail {
     if (s === 'Draft' || s === 'Cancelled' || s === 'Delivered') return false;
     return (
       this.auth.has(Permissions.RequestsCancelAll) ||
-      (this.auth.has(Permissions.RequestsCancelOwn) && r.createdById === this.meId())
+      (this.auth.has(Permissions.RequestsCancelOwn) && r.createdById === this.auth.meId())
     );
   }
 
-  submit(): void {
-    const id = this.request()?.id;
-    if (!id) return;
-    this.run(this.api.submit(id));
+  orderableCount(r: RequestDetailModel): number {
+    return r.items.filter((i) => i.status === 'New').length;
   }
 
-  approve(): void {
-    const id = this.request()?.id;
-    if (!id) return;
-    this.run(this.api.approve(id));
+  showCheckbox(r: RequestDetailModel, item: ItemDto): boolean {
+    return (
+      this.auth.has(Permissions.PurchasingMarkOrdered) &&
+      item.status === 'New' &&
+      r.status !== 'Draft'
+    );
   }
 
-  takeInWork(): void {
-    const id = this.request()?.id;
-    if (!id) return;
-    this.run(this.api.takeInWork(id));
+  showBulkPanel(r: RequestDetailModel): boolean {
+    return (
+      this.auth.has(Permissions.PurchasingMarkOrdered) &&
+      r.status !== 'Draft' &&
+      this.orderableCount(r) > 0
+    );
   }
 
-  confirmReject(): void {
-    const id = this.request()?.id;
-    if (!id || !this.rejectReason.trim()) return;
-    this.run(this.api.reject(id, this.rejectReason.trim()), () => (this.rejectDialog = false));
+  toggleItem(id: string, checked: boolean): void {
+    this.selected.update((set) => {
+      const next = new Set(set);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   }
 
-  confirmCancelRequest(): void {
-    const id = this.request()?.id;
-    if (!id || !this.cancelReason.trim()) return;
-    this.run(this.api.cancel(id, this.cancelReason.trim()), () => (this.cancelRequestDialog = false));
+  clearSelection(): void {
+    this.selected.set(new Set());
   }
 
-  openOrderDialog(itemId: string): void {
-    this.orderItemId = itemId;
-    this.orderSupplier = '';
-    this.orderNo = '';
-    this.orderDate = null;
-    this.orderDialog = true;
-  }
-
-  confirmOrder(): void {
-    const id = this.request()?.id;
-    if (!id || !this.orderItemId || !this.orderSupplier.trim()) return;
+  orderSelected(): void {
+    const r = this.request();
+    const ids = [...this.selected()];
+    if (!r || ids.length === 0 || !this.bulkSupplier.trim()) return;
     this.busy.set(true);
-    this.api
-      .markOrdered(id, this.orderItemId, {
-        supplier: this.orderSupplier.trim(),
-        supplierOrderNo: this.orderNo.trim() || null,
-        expectedDeliveryDate: toIsoDate(this.orderDate),
-      })
-      .subscribe({
-        next: () => {
-          this.busy.set(false);
-          this.orderDialog = false;
-          this.load(id);
-        },
-        error: (err: unknown) => {
-          this.busy.set(false);
-          this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 });
-        },
-      });
+    let done = 0;
+    let failed = 0;
+    for (const itemId of ids) {
+      this.api
+        .markOrdered(r.id, itemId, {
+          supplier: this.bulkSupplier.trim(),
+          supplierOrderNo: this.bulkOrderNo.trim() || null,
+          expectedDeliveryDate: toIsoDate(this.bulkDate),
+        })
+        .subscribe({
+          next: () => {
+            done += 1;
+            this.finishBulk(r.id, done, failed, ids.length);
+          },
+          error: () => {
+            failed += 1;
+            this.finishBulk(r.id, done, failed, ids.length);
+          },
+        });
+    }
+  }
+
+  private finishBulk(id: string, done: number, failed: number, total: number): void {
+    if (done + failed < total) return;
+    this.busy.set(false);
+    if (done > 0) this.toast.success(`Заказано позиций: ${done}${failed ? `, ошибок: ${failed}` : ''}`);
+    if (failed > 0 && done === 0) this.toast.error('Не удалось заказать позиции');
+    this.load(id);
   }
 
   deliver(itemId: string): void {
     const id = this.request()?.id;
     if (!id) return;
-    this.run(this.api.markDelivered(id, itemId));
+    this.busy.set(true);
+    this.api.markDelivered(id, itemId).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.toast.success('Позиция отмечена поставленной');
+        this.load(id);
+      },
+      error: (err: unknown) => {
+        this.busy.set(false);
+        this.toast.error(extractError(err));
+      },
+    });
+  }
+
+  submit(): void {
+    const id = this.request()?.id;
+    if (!id) return;
+    this.run(this.api.submit(id), 'Заявка отправлена');
+  }
+
+  approve(): void {
+    const id = this.request()?.id;
+    if (!id) return;
+    this.run(this.api.approve(id), 'Заявка согласована');
+  }
+
+  takeInWork(): void {
+    const id = this.request()?.id;
+    if (!id) return;
+    this.run(this.api.takeInWork(id), 'Заявка взята в работу');
+  }
+
+  confirmReject(): void {
+    const id = this.request()?.id;
+    if (!id || !this.rejectReason.trim()) return;
+    this.run(
+      this.api.reject(id, this.rejectReason.trim()),
+      'Заявка отклонена',
+      () => (this.rejectDialog = false),
+    );
+  }
+
+  confirmCancelRequest(): void {
+    const id = this.request()?.id;
+    if (!id || !this.cancelReason.trim()) return;
+    this.run(
+      this.api.cancel(id, this.cancelReason.trim()),
+      'Заявка отменена',
+      () => (this.cancelRequestDialog = false),
+    );
   }
 
   openCancelItemDialog(itemId: string): void {
@@ -462,26 +566,21 @@ export class RequestDetail {
   confirmCancelItem(): void {
     const id = this.request()?.id;
     if (!id || !this.cancelItemId || !this.cancelItemReason.trim()) return;
-    this.run(this.api.cancelItem(id, this.cancelItemId, this.cancelItemReason.trim()), () => {
-      this.cancelItemDialog = false;
-    });
+    this.run(
+      this.api.cancelItem(id, this.cancelItemId, this.cancelItemReason.trim()),
+      'Позиция отменена',
+      () => (this.cancelItemDialog = false),
+    );
   }
 
   addComment(): void {
     const id = this.request()?.id;
     if (!id || !this.newComment.trim()) return;
-    this.busy.set(true);
-    this.api.addComment(id, this.newComment.trim()).subscribe({
-      next: () => {
-        this.busy.set(false);
-        this.newComment = '';
-        this.load(id);
-      },
-      error: (err: unknown) => {
-        this.busy.set(false);
-        this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 });
-      },
-    });
+    this.run(
+      this.api.addComment(id, this.newComment.trim()),
+      'Комментарий добавлен',
+      () => (this.newComment = ''),
+    );
   }
 
   startEditComment(commentId: string, text: string): void {
@@ -492,65 +591,71 @@ export class RequestDetail {
   saveComment(commentId: string): void {
     const id = this.request()?.id;
     if (!id || !this.editingCommentText.trim()) return;
-    this.api.editComment(id, commentId, this.editingCommentText.trim()).subscribe({
-      next: () => {
-        this.editingCommentId.set(null);
-        this.load(id);
-      },
-      error: (err: unknown) => this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 }),
-    });
+    this.run(
+      this.api.editComment(id, commentId, this.editingCommentText.trim()),
+      'Комментарий изменён',
+      () => this.editingCommentId.set(null),
+    );
   }
 
-  private run(call$: Observable<unknown>, after?: () => void): void {
+  private run(call$: Observable<unknown>, message: string, after?: () => void): void {
     this.busy.set(true);
     call$.subscribe({
       next: () => {
         this.busy.set(false);
+        this.toast.success(message);
         after?.();
-        this.toast.add({ severity: 'success', summary: 'Готово', detail: 'Изменения сохранены', life: 3000 });
         const id = this.request()?.id;
         if (id) this.load(id);
       },
       error: (err: unknown) => {
         this.busy.set(false);
-        this.toast.add({ severity: 'error', summary: 'Ошибка', detail: extractError(err), life: 6000 });
+        this.toast.error(extractError(err));
       },
     });
   }
 
-  statusLabel(s: string): any {
-    return requestStatusLabels[s as RequestStatus] ?? s;
+  authorName(r: RequestDetailModel, authorId: string): string {
+    if (r.createdById === authorId) return r.createdByName ?? 'Пользователь';
+    if (r.assignedBuyerId === authorId) return r.assignedBuyerName ?? 'Закупщик';
+    return 'Пользователь';
   }
-  statusSeverity(s: string): any {
-    return requestStatusSeverity[s as RequestStatus] ?? 'secondary';
+
+  initialsOf(name: string): string {
+    return initials(name);
   }
-  itemStatusLabel(s: string): any {
-    return itemStatusLabels[s as ItemStatus] ?? s;
+
+  statusLabel(s: RequestStatus): string {
+    return requestStatusLabels[s] ?? s;
   }
-  itemStatusSeverity(s: string): any {
-    return itemStatusSeverity[s as ItemStatus] ?? 'secondary';
+  statusClass(s: RequestStatus): string {
+    return requestStatusClass[s] ?? 'gray';
   }
-  priorityLabel(p: string): any {
-    return priorityLabels[p as keyof typeof priorityLabels] ?? p;
+  itemStatusLabel(s: string): string {
+    return itemStatusLabels[s as keyof typeof itemStatusLabels] ?? s;
   }
-  prioritySeverity(p: string): any {
-    return prioritySeverity[p as keyof typeof prioritySeverity] ?? 'secondary';
+  itemClass(s: string): string {
+    return itemStatusClass[s as keyof typeof itemStatusClass] ?? 'gray';
   }
-  eventLabel(e: HistoryEventDto): any {
-    return eventTypeLabels[e.eventType] ?? e.eventType;
+  priorityClass(s: keyof typeof priorityLabels): string {
+    return priorityClass[s] ?? 'gray';
   }
-  eventSeverity(e: HistoryEventDto): any {
-    return eventTypeSeverity[e.eventType] ?? 'secondary';
+  eventLabel(t: string): string {
+    return eventTypeLabels[t] ?? t;
   }
-  payloadText(e: HistoryEventDto): string {
+  payloadText(e: { eventType: string; payload: string }): string {
+    if (!e.payload || e.payload === '{}') return '';
     try {
-      const obj = JSON.parse(e.payload) as Record<string, unknown>;
-      return Object.entries(obj)
-        .filter(([k]) => k !== 'requestId')
-        .map(([k, v]) => `${k}: ${v}`)
-        .join(', ');
+      const parsed = JSON.parse(e.payload) as Record<string, unknown>;
+      return Object.values(parsed)
+        .filter((v) => typeof v === 'string' && v.length > 0)
+        .slice(0, 2)
+        .join(' · ');
     } catch {
-      return e.payload;
+      return '';
     }
+  }
+  deadline(d: string): { text: string; cls: string } {
+    return deadlineText(d);
   }
 }

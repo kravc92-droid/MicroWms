@@ -17,9 +17,17 @@ export class AuthService {
 
   readonly isAuthenticated = computed(() => !!this.token());
   readonly userDisplayName = computed(() => this.displayName());
+  private readonly meIdSignal = signal<string | null>(null);
+  readonly meId = computed(() => this.meIdSignal());
 
   constructor() {
     this.restore();
+    if (this.isAuthenticated()) {
+      this.whoAmI().subscribe({
+        next: (me) => this.meIdSignal.set(me?.id ?? null),
+        error: () => this.meIdSignal.set(null),
+      });
+    }
   }
 
   login(userName: string, password: string): Observable<LoginResponse> {
@@ -39,6 +47,7 @@ export class AuthService {
     this.userName.set('');
     this.roles.set([]);
     this.permissions.set([]);
+    this.meIdSignal.set(null);
   }
 
   getToken(): string | null {
@@ -61,6 +70,8 @@ export class AuthService {
     this.displayName.set(res.displayName);
     this.roles.set(res.roles ?? []);
     this.permissions.set(res.permissions ?? []);
+    this.whoAmI()
+      .subscribe({ next: (me) => this.meIdSignal.set(me?.id ?? null), error: () => {} });
   }
 
   private restore(): void {

@@ -16,6 +16,7 @@ export interface ItemDto {
   id: string;
   name: string;
   code?: string | null;
+  url?: string | null;
   quantity: number;
   unit: string;
   status: ItemStatus;
@@ -31,6 +32,7 @@ export interface ItemDto {
 export interface ItemInput {
   name: string;
   code?: string | null;
+  url?: string | null;
   quantity: number;
   unit: string;
   note?: string | null;
@@ -67,6 +69,8 @@ export interface RequestSummary {
   assignedBuyerId?: string | null;
   itemsCount: number;
   activeItemsCount: number;
+  createdByName?: string | null;
+  assignedBuyerName?: string | null;
 }
 
 export interface RequestDetail {
@@ -86,6 +90,8 @@ export interface RequestDetail {
   items: ItemDto[];
   comments: CommentDto[];
   events: HistoryEventDto[];
+  createdByName?: string | null;
+  assignedBuyerName?: string | null;
 }
 
 export interface PagedResult<T> {

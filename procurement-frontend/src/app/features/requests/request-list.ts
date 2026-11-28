@@ -1,133 +1,219 @@
 import { Component, inject, signal, computed } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { DatePipe } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { TableModule } from 'primeng/table';
-import { TagModule } from 'primeng/tag';
-import { ButtonModule } from 'primeng/button';
-import { SelectModule } from 'primeng/select';
-import { InputTextModule } from 'primeng/inputtext';
 import { RequestsService } from '../requests.service';
-import { RequestSummary, RequestStatus, RequestPriority, PagedResult } from '../../core/models/api';
+import { extractError } from '../../shared/error';
+import { ToastService, Toasts } from '../../shared/toast';
+import { AuthService } from '../../core/auth/auth.service';
+import { Permissions } from '../../core/permissions';
+import { RequestSummary, RequestStatus, RequestPriority } from '../../core/models/api';
 import {
   requestStatusLabels,
-  requestStatusSeverity,
+  requestStatusClass,
   priorityLabels,
-  prioritySeverity,
+  priorityClass,
+  deadlineText,
 } from '../../shared/labels';
-import { extractError } from '../../shared/error';
-import { MessageService } from 'primeng/api';
-import { ToastModule } from 'primeng/toast';
 
-const statusOptions = Object.entries(requestStatusLabels).map(([value, label]) => ({ label, value }));
-const priorityOptions = Object.entries(priorityLabels).map(([value, label]) => ({ label, value }));
+type ChipKey = 'new' | 'mine' | 'awaiting' | 'overdue' | 'all';
 
 @Component({
   selector: 'app-request-list',
-  imports: [DatePipe, ToastModule, FormsModule, TableModule, TagModule, ButtonModule, SelectModule, InputTextModule, RouterLink],
+  imports: [FormsModule, RouterLink, Toasts],
   template: `
-    <p-toast />
-    <h2>{{ title() }}</h2>
-    <div class="filters">
+    <app-toasts />
+    <div class="page-head">
+      <div>
+        <h2>{{ title() }}</h2>
+        @if (mode() === 'queue') {
+          <p class="muted">Новые заявки появляются здесь сразу после отправки инициатором</p>
+        }
+      </div>
+      @if (mode() === 'mine' && auth.has(Permissions.RequestsCreate)) {
+        <a routerLink="/requests/new" class="btn">+ Новая заявка</a>
+      }
+    </div>
+
+    @if (mode() === 'queue') {
+      <div class="chips">
+        @for (c of chips; track c.key) {
+          <button class="chip" [class.active]="chip() === c.key" (click)="setChip(c.key)">
+            {{ c.label }}
+            <span class="count">{{ counts()[c.key] ?? 0 }}</span>
+          </button>
+        }
+      </div>
+    }
+
+    <div class="filters mb">
       <input
-        pInputText
-        placeholder="Поиск по номеру или названию"
+        type="search"
+        placeholder="Номер, наименование"
         [(ngModel)]="search"
         (ngModelChange)="reloadDebounced()"
+        style="max-width: 18rem"
       />
-      <p-select
-        [options]="statusOptions"
-        placeholder="Статус"
-        [showClear]="true"
-        [(ngModel)]="status"
-        (ngModelChange)="reload()"
-      />
-      <p-select
-        [options]="priorityOptions"
-        placeholder="Приоритет"
-        [showClear]="true"
-        [(ngModel)]="priority"
-        (ngModelChange)="reload()"
-      />
+      <select [(ngModel)]="priority" (ngModelChange)="reload()" style="max-width: 10rem">
+        <option [ngValue]="null">Любой приоритет</option>
+        @for (p of priorityKeys; track p) {
+          <option [ngValue]="p">{{ priorityLabels[p] }}</option>
+        }
+      </select>
     </div>
-    <p-table
-      [value]="rows()"
-      [lazy]="true"
-      [loading]="loading()"
-      [totalRecords]="total()"
-      [paginator]="true"
-      [rows]="pageSize"
-      (onLazyLoad)="onLazyLoad($event)"
-      dataKey="id"
-    >
-      <ng-template #header>
-        <tr>
-          <th>Номер</th>
-          <th>Название</th>
-          <th>Статус</th>
-          <th>Приоритет</th>
-          <th>Позиции</th>
-          <th>Создана</th>
-          <th>Нужно к дате</th>
-        </tr>
-      </ng-template>
-      <ng-template #body let-row>
-        <tr>
-          <td><a [routerLink]="['/requests', row.id]">{{ row.number }}</a></td>
-          <td>{{ row.title }}</td>
-          <td><p-tag [value]="statusLabel(row.status)" [severity]="statusSeverity(row.status)" /></td>
-          <td><p-tag [value]="priorityLabel(row.priority)" [severity]="prioritySeverity(row.priority)" /></td>
-          <td>{{ row.activeItemsCount }} / {{ row.itemsCount }}</td>
-          <td>{{ row.createdAtUtc | date: 'dd.MM.yyyy HH:mm' : 'UTC' }}</td>
-          <td>{{ row.requiredByDate | date: 'dd.MM.yyyy' }}</td>
-        </tr>
-      </ng-template>
-      <ng-template #emptymessage>
-        <tr><td colspan="7">Заявок нет</td></tr>
-      </ng-template>
-    </p-table>
+
+    <div class="request-table">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Номер</th>
+            <th>Наименование</th>
+            <th>Инициатор</th>
+            <th>Статус</th>
+            <th>Приоритет</th>
+            <th>Позиции</th>
+            <th>Нужно к</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.id) {
+            <tr>
+              <td><a [routerLink]="['/requests', r.id]">{{ r.number }}</a></td>
+              <td class="title-cell">{{ r.title }}</td>
+              <td>{{ r.createdByName ?? '—' }}</td>
+              <td><span class="tag" [class]="statusClass(r.status)">{{ statusLabel(r.status) }}</span></td>
+              <td><span class="tag" [class]="priorityClass(r.priority)">{{ priorityLabels[r.priority] ?? r.priority }}</span></td>
+              <td>{{ r.activeItemsCount }} / {{ r.itemsCount }}</td>
+              <td [class]="'dl ' + deadline(r.requiredByDate).cls">{{ deadline(r.requiredByDate).text }}</td>
+              <td>
+                @if (mode() === 'queue' && auth.has(Permissions.PurchasingTake) && canTake(r)) {
+                  <button class="btn small" [disabled]="takingId() === r.id" (click)="take(r)">
+                    {{ takingId() === r.id ? '…' : 'Взять в работу' }}
+                  </button>
+                } @else {
+                  <a [routerLink]="['/requests', r.id]" class="btn link">Открыть</a>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="muted" style="text-align:center; padding:2rem">Заявок нет</td></tr>
+          }
+        </tbody>
+      </table>
+
+      <div class="cards mobile-only">
+        @for (r of rows(); track r.id) {
+          <div class="request-card">
+            <div class="row" style="justify-content: space-between">
+              <a [routerLink]="['/requests', r.id]" class="number">{{ r.number }}</a>
+              <span class="tag" [class]="priorityClass(r.priority)">{{ priorityLabels[r.priority] ?? r.priority }}</span>
+            </div>
+            <div class="rc-title">{{ r.title }}</div>
+            <div class="muted">
+              {{ statusLabel(r.status) }} · {{ r.activeItemsCount }}/{{ r.itemsCount }} позиций ·
+              <span [class]="'dl ' + deadline(r.requiredByDate).cls">{{ deadline(r.requiredByDate).text }}</span>
+            </div>
+            <div class="muted">{{ r.createdByName ?? '' }}</div>
+            @if (mode() === 'queue' && auth.has(Permissions.PurchasingTake) && canTake(r)) {
+              <button class="btn full" [disabled]="takingId() === r.id" (click)="take(r)">Взять в работу</button>
+            }
+          </div>
+        } @empty {
+          <p class="muted" style="text-align:center">Заявок нет</p>
+        }
+      </div>
+    </div>
+
+    @if (total() > pageSize) {
+      <div class="row mb" style="margin-top: 0.75rem">
+        <button class="btn secondary small" [disabled]="page <= 1" (click)="go(page - 1)">← Назад</button>
+        <span class="muted">Стр. {{ page }} из {{ totalPages() }}</span>
+        <button class="btn secondary small" [disabled]="page >= totalPages()" (click)="go(page + 1)">Вперёд →</button>
+      </div>
+    }
   `,
   styles: [
     `
-      .filters {
+      .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+      .filters { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+      .title-cell { max-width: 22rem; }
+      .dl.red { color: var(--danger); font-weight: 600; }
+      .dl.amber { color: var(--warn); }
+      .dl.muted { color: var(--muted); }
+      .request-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 0.9rem 1rem;
         display: flex;
-        gap: 0.5rem;
-        margin-bottom: 1rem;
-        flex-wrap: wrap;
+        flex-direction: column;
+        gap: 0.35rem;
+        margin-bottom: 0.75rem;
       }
-      a {
-        color: var(--p-primary-color);
+      .rc-title { font-weight: 600; }
+      .btn.full { justify-content: center; margin-top: 0.4rem; }
+      .mobile-only { display: none; }
+      @media (max-width: 760px) {
+        .desktop-only { display: none; }
+        .mobile-only { display: block; }
+        table.data { display: none; }
+      }
+      .request-table table.data { display: table; }
+      @media (max-width: 760px) {
+        .request-table table.data { display: none; }
       }
     `,
   ],
 })
 export class RequestList {
   private readonly api = inject(RequestsService);
-  private readonly toast = inject(MessageService);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
 
-  protected readonly statusOptions = statusOptions;
-  protected readonly priorityOptions = priorityOptions;
-  protected readonly pageSize = 20;
+  protected readonly priorityLabels = priorityLabels;
+  protected priorityClass = (p: RequestPriority): string => priorityClass[p] ?? 'gray';
+  protected readonly priorityKeys = Object.keys(priorityLabels) as RequestPriority[];
+  protected readonly Permissions = Permissions;
+  protected readonly pageSize = 50;
+  protected page = 1;
 
   readonly mode = signal<'mine' | 'queue'>('mine');
   readonly rows = signal<RequestSummary[]>([]);
+  readonly allRows = signal<RequestSummary[]>([]);
   readonly total = signal(0);
-  readonly loading = signal(false);
+  readonly counts = signal<Record<string, number>>({});
+  readonly chip = signal<ChipKey>('new');
+  readonly takingId = signal<string | null>(null);
 
-  readonly search = signal('');
-  readonly status = signal<RequestStatus | null>(null);
-  readonly priority = signal<RequestPriority | null>(null);
+  search = '';
+  priority: RequestPriority | null = null;
 
-  private page = 1;
   private debounceHandle: ReturnType<typeof setTimeout> | null = null;
 
-  readonly title = computed(() => (this.mode() === 'mine' ? 'Мои заявки' : 'Общая очередь'));
+  readonly chips: { key: ChipKey; label: string }[] = [
+    { key: 'new', label: 'Новые' },
+    { key: 'mine', label: 'Мои в работе' },
+    { key: 'awaiting', label: 'Ожидают поставки' },
+    { key: 'overdue', label: 'Просроченные' },
+    { key: 'all', label: 'Все' },
+  ];
+
+  readonly title = computed(() =>
+    this.mode() === 'mine' ? 'Мои заявки' : 'Очередь закупок',
+  );
+
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / this.pageSize)));
 
   constructor() {
     this.mode.set((this.route.snapshot.data['mode'] as 'mine' | 'queue') ?? 'mine');
-    this.reload();
+    this.load();
+  }
+
+  setChip(key: ChipKey): void {
+    this.chip.set(key);
+    this.page = 1;
+    this.applyChip();
   }
 
   reload(): void {
@@ -137,56 +223,116 @@ export class RequestList {
 
   reloadDebounced(): void {
     if (this.debounceHandle) clearTimeout(this.debounceHandle);
-    this.debounceHandle = setTimeout(() => this.reload(), 400);
+    this.debounceHandle = setTimeout(() => this.reload(), 350);
   }
 
-  onLazyLoad(event: { first?: number }): void {
-    this.page = Math.floor((event.first ?? 0) / this.pageSize) + 1;
+  go(p: number): void {
+    this.page = p;
     this.load();
   }
 
+  private applyChip(): void {
+    const meId = this.auth.meId();
+    const key = this.chip();
+    const rows = this.allRows();
+    const filtered = rows.filter((r) => {
+      switch (key) {
+        case 'new':
+          return r.status === 'Approved' && !r.assignedBuyerId;
+        case 'mine':
+          return r.assignedBuyerId === meId && r.status !== 'Delivered' && r.status !== 'Cancelled';
+        case 'awaiting':
+          return ['PartiallyOrdered', 'Ordered', 'PartiallyDelivered'].includes(r.status);
+        case 'overdue': {
+          const dl = deadlineText(r.requiredByDate);
+          return dl.cls === 'red' && r.status !== 'Delivered' && r.status !== 'Cancelled';
+        }
+        default:
+          return true;
+      }
+    });
+    this.rows.set(filtered);
+    this.total.set(filtered.length);
+  }
+
   private load(): void {
-    this.loading.set(true);
+    const filter = {
+      search: this.search || null,
+      priority: this.priority,
+      page: 1,
+      pageSize: 200,
+    };
     const request$ =
-      this.mode() === 'mine'
-        ? this.api.mine({
-            search: this.search() || null,
-            status: this.status(),
-            priority: this.priority(),
-            page: this.page,
-            pageSize: this.pageSize,
-          })
-        : this.api.queue({
-            search: this.search() || null,
-            status: this.status(),
-            priority: this.priority(),
-            page: this.page,
-            pageSize: this.pageSize,
-          });
+      this.mode() === 'mine' ? this.api.mine(filter) : this.api.queue(filter);
 
     request$.subscribe({
-      next: (res: PagedResult<RequestSummary>) => {
-        this.rows.set(res.items ?? []);
-        this.total.set(res.total ?? 0);
-        this.loading.set(false);
+      next: (res) => {
+        this.allRows.set(res.items ?? []);
+        if (this.mode() === 'queue' && !this.countsComputed()) {
+          this.computeCounts(res.items ?? []);
+        }
+        if (this.mode() === 'queue') {
+          this.applyChip();
+        } else {
+          this.rows.set(res.items ?? []);
+          this.total.set(res.total ?? 0);
+        }
+      },
+      error: (err: unknown) => this.toast.error(extractError(err), 'Ошибка загрузки'),
+    });
+  }
+
+  private countsComputedValue = false;
+  private countsComputed(): boolean {
+    return this.countsComputedValue;
+  }
+
+  private computeCounts(rows: RequestSummary[]): void {
+    const meId = this.auth.meId();
+    const counts: Record<string, number> = {
+      new: rows.filter((r) => r.status === 'Approved' && !r.assignedBuyerId).length,
+      mine: rows.filter(
+        (r) => r.assignedBuyerId === meId && r.status !== 'Delivered' && r.status !== 'Cancelled',
+      ).length,
+      awaiting: rows.filter((r) =>
+        ['PartiallyOrdered', 'Ordered', 'PartiallyDelivered'].includes(r.status),
+      ).length,
+      overdue: rows.filter((r) => {
+        const dl = deadlineText(r.requiredByDate);
+        return dl.cls === 'red' && r.status !== 'Delivered' && r.status !== 'Cancelled';
+      }).length,
+      all: rows.length,
+    };
+    this.counts.set(counts);
+    this.countsComputedValue = true;
+  }
+
+  take(r: RequestSummary): void {
+    this.takingId.set(r.id);
+    this.api.takeInWork(r.id).subscribe({
+      next: () => {
+        this.takingId.set(null);
+        this.toast.success(`Заявка ${r.number} взята в работу`);
+        this.load();
       },
       error: (err: unknown) => {
-        this.loading.set(false);
-        this.toast.add({ severity: 'error', summary: 'Ошибка загрузки', detail: extractError(err), life: 6000 });
+        this.takingId.set(null);
+        this.toast.error(extractError(err));
       },
     });
   }
 
-  statusLabel(s: string): any {
+  canTake(r: RequestSummary): boolean {
+    return r.status === 'Approved' && !r.assignedBuyerId;
+  }
+
+  statusLabel(s: string): string {
     return requestStatusLabels[s as RequestStatus] ?? s;
   }
-  statusSeverity(s: string): any {
-    return requestStatusSeverity[s as RequestStatus] ?? 'secondary';
+  statusClass(s: string): string {
+    return requestStatusClass[s as RequestStatus] ?? 'gray';
   }
-  priorityLabel(p: string): any {
-    return priorityLabels[p as RequestPriority] ?? p;
-  }
-  prioritySeverity(p: string): any {
-    return prioritySeverity[p as RequestPriority] ?? 'secondary';
+  deadline(d: string): { text: string; cls: string } {
+    return deadlineText(d);
   }
 }
