@@ -9,6 +9,7 @@ public class PurchaseRequestItem : Entity
     public Guid RequestId { get; private set; }
     public string Name { get; private set; } = default!;
     public string? Code { get; private set; }
+    public string? Url { get; private set; }
     public decimal Quantity { get; private set; }
     public string Unit { get; private set; } = default!;
     public ItemStatus Status { get; private set; }
@@ -22,7 +23,7 @@ public class PurchaseRequestItem : Entity
 
     private PurchaseRequestItem() { }
 
-    internal static PurchaseRequestItem Create(string name, string? code, decimal quantity, string unit, string? note)
+    internal static PurchaseRequestItem Create(string name, string? code, string? url, decimal quantity, string unit, string? note)
     {
         if (quantity <= 0)
             throw new DomainException("Количество должно быть больше нуля.", "item_invalid_quantity");
@@ -31,6 +32,7 @@ public class PurchaseRequestItem : Entity
         {
             Name = name,
             Code = code,
+            Url = url,
             Quantity = quantity,
             Unit = unit,
             Note = note,

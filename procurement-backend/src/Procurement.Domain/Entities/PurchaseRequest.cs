@@ -37,7 +37,7 @@ public class PurchaseRequest : Entity
         Guid departmentId,
         Guid createdById,
         DateTime createdAtUtc,
-        IReadOnlyCollection<(string Name, string? Code, decimal Quantity, string Unit, string? Note)> items)
+        IReadOnlyCollection<(string Name, string? Code, string? Url, decimal Quantity, string Unit, string? Note)> items)
     {
         if (items.Count == 0)
             throw new DomainException("Заявка должна содержать хотя бы одну позицию.", "request_empty");
@@ -55,7 +55,7 @@ public class PurchaseRequest : Entity
         };
 
         foreach (var item in items)
-            request._items.Add(PurchaseRequestItem.Create(item.Name, item.Code, item.Quantity, item.Unit, item.Note));
+            request._items.Add(PurchaseRequestItem.Create(item.Name, item.Code, item.Url, item.Quantity, item.Unit, item.Note));
 
         request.Raise(new RequestCreatedEvent(createdById, createdAtUtc, request.Id, request.Number));
         return request;
@@ -67,7 +67,7 @@ public class PurchaseRequest : Entity
         DateOnly requiredByDate,
         Guid userId,
         DateTime atUtc,
-        IReadOnlyCollection<(string Name, string? Code, decimal Quantity, string Unit, string? Note)>? items = null)
+        IReadOnlyCollection<(string Name, string? Code, string? Url, decimal Quantity, string Unit, string? Note)>? items = null)
     {
         EnsureEditable();
         Title = title;
@@ -78,7 +78,7 @@ public class PurchaseRequest : Entity
         {
             _items.Clear();
             foreach (var item in items)
-                _items.Add(PurchaseRequestItem.Create(item.Name, item.Code, item.Quantity, item.Unit, item.Note));
+                _items.Add(PurchaseRequestItem.Create(item.Name, item.Code, item.Url, item.Quantity, item.Unit, item.Note));
         }
 
         Raise(new RequestUpdatedEvent(userId, atUtc, Id));

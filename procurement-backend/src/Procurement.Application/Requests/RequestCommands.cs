@@ -36,7 +36,7 @@ public record CreateRequestCommand(
                 departmentId,
                 UserId,
                 NowUtc,
-                command.Items.Select(i => (i.Name.Trim(), i.Code, i.Quantity, i.Unit.Trim(), i.Note)).ToList());
+                command.Items.Select(i => (i.Name.Trim(), i.Code, i.Url, i.Quantity, i.Unit.Trim(), i.Note)).ToList());
 
             Db.PurchaseRequests.Add(request);
             PersistHistory(request);
@@ -67,7 +67,7 @@ public record UpdateRequestCommand(
                 command.RequiredByDate,
                 UserId,
                 NowUtc,
-                command.Items?.Select(i => (i.Name.Trim(), i.Code, i.Quantity, i.Unit.Trim(), i.Note)).ToList());
+                command.Items?.Select(i => (i.Name.Trim(), i.Code, i.Url, i.Quantity, i.Unit.Trim(), i.Note)).ToList());
 
             PersistHistory(request);
             await Db.SaveChangesAsync(cancellationToken);

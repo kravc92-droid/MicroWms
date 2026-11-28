@@ -17,7 +17,7 @@ public class ValidatorTests
         "Normal",
         new DateOnly(2026, 12, 31),
         null,
-        [new Procurement.Application.Dto.ItemInput("Бумага А4", null, 10, "уп", null)]);
+        [new Procurement.Application.Dto.ItemInput("Бумага А4", null, null, 10, "уп", null)]);
 
     [Fact]
     public async Task ValidCommand_Passes()
@@ -60,7 +60,7 @@ public class ValidatorTests
         var validator = new CreateRequestCommandValidator(Time);
         var command = ValidCommand() with
         {
-            Items = [new Procurement.Application.Dto.ItemInput("Бумага", null, 0, "уп", null)],
+            Items = [new Procurement.Application.Dto.ItemInput("Бумага", null, null, 0, "уп", null)],
         };
 
         var result = await validator.TestValidateAsync(command);

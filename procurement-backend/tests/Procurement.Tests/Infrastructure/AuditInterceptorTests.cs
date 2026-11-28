@@ -37,7 +37,7 @@ public class AuditInterceptorTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             DateTime.UtcNow,
-            [("Позиция", null, 1m, "шт", null)]);
+            [("Позиция", null, null, 1m, "шт", null)]);
 
         db.PurchaseRequests.Add(request);
         await db.SaveChangesAsync();

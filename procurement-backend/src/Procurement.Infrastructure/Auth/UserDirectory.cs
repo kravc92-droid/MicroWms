@@ -33,6 +33,21 @@ public class UserDirectory(
         return result;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(
+        IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default)
+    {
+        if (userIds.Count == 0)
+            return new Dictionary<Guid, string>();
+
+        var ids = userIds.Distinct().ToList();
+        var users = await userManager.Users
+            .Where(u => ids.Contains(u.Id))
+            .Select(u => new { u.Id, u.DisplayName, u.UserName })
+            .ToListAsync(cancellationToken);
+
+        return users.ToDictionary(u => u.Id, u => u.DisplayName ?? u.UserName ?? u.Id.ToString());
+    }
+
     public async Task<Guid> CreateAsync(
         string userName,
         string password,

@@ -13,6 +13,8 @@ public interface IUserDirectory
     Task<UserInfo?> FindByIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<Guid?> GetDepartmentIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<UserInfo>> ListAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default);
     Task<Guid> CreateAsync(string userName, string password, string displayName, string? email, Guid? departmentId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken = default);
     Task SetRolesAsync(Guid userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken = default);
     Task SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken = default);
